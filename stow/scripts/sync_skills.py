@@ -27,6 +27,9 @@ REMOTION_SKILLS_URL = "https://github.com/remotion-dev/skills.git"
 REMOTION_SKILL_PATH = Path("skills/remotion-best-practices")
 TSTACK_SKILLS_REPO = Path("~/repos/tstack").expanduser()
 TSTACK_SKILLS_URL = "https://github.com/t3dotgg/tstack.git"
+HERDR_SKILLS_REPO = Path("~/repos/herdr-skills").expanduser()
+HERDR_SKILLS_URL = "https://github.com/herdrdev/herdr.git"
+HERDR_SKILL_PATH = Path("skills/herdr")
 TARGET_DIR = Path("~/repos/cc-config/skills/sym_linked").expanduser()
 CC_CONFIG_SKILLS_DIR = Path("~/repos/cc-config/skills").expanduser()
 AGENTS_SOURCE = Path("~/repos/cc-config/global/AGENTS.md").expanduser()
@@ -40,6 +43,7 @@ SOURCE_SKILLS = [
     TSTACK_SKILLS_REPO / "skills/council",
     TSTACK_SKILLS_REPO / "skills/modernize",
     TSTACK_SKILLS_REPO / "skills/takeover",
+    HERDR_SKILLS_REPO / HERDR_SKILL_PATH,
 ]
 APP_SKILL_DIRS = [
     ("pi", Path("~/.pi/agent").expanduser(), Path("~/.pi/agent/skills").expanduser()),
@@ -166,12 +170,20 @@ def pull_skills() -> None:
         Path("skills"),
     )
 
+    clone_sparse_repo(
+        HERDR_SKILLS_REPO,
+        "Herdr skills repo",
+        HERDR_SKILLS_URL,
+        HERDR_SKILL_PATH,
+    )
+
     for repo in [
         SKILLS_REPO,
         CURSOR_PLUGINS_REPO,
         HUMANLAYER_SKILLS_REPO,
         REMOTION_SKILLS_REPO,
         TSTACK_SKILLS_REPO,
+        HERDR_SKILLS_REPO,
     ]:
         print(f"Pulling {repo}")
         try:
