@@ -26,7 +26,6 @@ export PS1='%n %1~ λ '
 export EDITOR=nvim
 [ -f ~/.api_keys ] && source ~/.api_keys
 
-export PATH="/opt/homebrew/opt/node@22/bin:$PATH"
 
 eval "$(fnm env --use-on-cd --shell zsh)"
 export PATH="$HOME/.local/bin:$PATH"
