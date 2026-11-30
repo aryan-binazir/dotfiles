@@ -29,7 +29,7 @@ TSTACK_SKILLS_REPO = Path("~/repos/tstack").expanduser()
 TSTACK_SKILLS_URL = "https://github.com/t3dotgg/tstack.git"
 TARGET_DIR = Path("~/repos/cc-config/skills/sym_linked").expanduser()
 CC_CONFIG_SKILLS_DIR = Path("~/repos/cc-config/skills").expanduser()
-AGENTS_SOURCE = Path("~/repos/cc-config/AGENTS.md").expanduser()
+AGENTS_SOURCE = Path("~/repos/cc-config/global/AGENTS.md").expanduser()
 SOURCE_DIRS = [
     SKILLS_REPO / "skills" / "engineering",
     SKILLS_REPO / "skills" / "productivity",
@@ -52,6 +52,8 @@ APP_SKILL_DIRS = [
 APP_INSTRUCTION_LINKS = [
     ("codex", Path("~/.codex").expanduser(), Path("~/.codex/AGENTS.md").expanduser()),
     ("claude", Path("~/.claude").expanduser(), Path("~/.claude/CLAUDE.md").expanduser()),
+    ("pi", Path("~/.pi/agent").expanduser(), Path("~/.pi/agent/AGENTS.md").expanduser()),
+    ("antigravity", Path("~/.gemini").expanduser(), Path("~/.gemini/AGENTS.md").expanduser()),
     ("cursor", Path("~/.cursor").expanduser(), Path("~/.cursor/AGENTS.md").expanduser()),
     ("opencode", Path("~/.config/opencode").expanduser(), Path("~/.config/opencode/AGENTS.md").expanduser()),
 ]

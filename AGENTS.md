@@ -7,7 +7,7 @@ The README's layout and installation instructions are stale. Inspect actual sour
 ## Changes
 
 - Edit repository sources and preserve installed symlinks. Keep locations unless a move is requested; update links and callers on both machines when moving. Never install links to a temporary worktree.
-- Wire new executable callers into the installation; files in `stow/scripts/` are not automatically on PATH. Helpers may resolve beside their source.
+- Link each `stow/scripts/` command Ar runs by name into `~/.local/bin`, and each helper where its caller looks (e.g. `~/.config/tmux/scripts/`); helpers may resolve beside their source. Dev scripts found only in `~/.local/bin` move here and link back. `sync_skills` links skills and global agent rules.
 - Preserve `shell/gw.bash` as a sourced function so it can change the calling shell's directory.
 - For tmux spinner, sound, notifications, daemon lifecycle or click navigation, follow `docs/tmux-agent-attention.md`. Keep optional desktop integrations from breaking core tmux/shell behavior or other terminals.
 - Read first: for `gb`/`gw` cleanup, `docs/git-branch-cleanup.md`; for Herdr, `hm` or the `codex --no-daemon` alias, `stow/arch-linux/herdr/.config/herdr/AGENTS.md`.
