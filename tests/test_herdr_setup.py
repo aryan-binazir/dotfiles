@@ -107,6 +107,25 @@ class SetupTests(unittest.TestCase):
         self.run_setup()
         self.assertEqual((self.tmp / "app-calls").read_text(), installed + layout)
 
+    def test_app_gets_the_triage_mod_of_the_installed_plugin(self):
+        self.run_setup()
+        self.assertFalse((self.tmp / "home/.config/herdr-app/mods/triage").exists())
+
+        mod = self.cfg / "plugins/github-installations/ar.triage-1/1-0/checkout/herdr-app/mods/triage"
+        mod.mkdir(parents=True)
+        (mod / "main.js").write_text("one\n")
+        (mod / "old.js").touch()
+        self.run_setup()
+        installed = self.tmp / "home/.config/herdr-app/mods/triage"
+        self.assertEqual((installed / "main.js").read_text(), "one\n")
+        self.assertFalse(installed.is_symlink())
+
+        (mod / "main.js").write_text("two\n")
+        (mod / "old.js").unlink()
+        self.run_setup()
+        self.assertEqual(sorted(f.name for f in installed.iterdir()), ["main.js"])
+        self.assertEqual((installed / "main.js").read_text(), "two\n")
+
     def test_triage_follows_upstream_head_and_stays_put_offline(self):
         self.run_setup()
         self.assertEqual(self.run_setup(NEW), self.relinks() + f"plugin install {TRIAGE} --ref {NEW}\n")
