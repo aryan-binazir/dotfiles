@@ -1,34 +1,20 @@
-// Go to a tab from the keyboard, vim style: the prefix's s. Cut from the stock
-// picker (mods/picker/main.js); after an app update, compare the two.
-// Spaces keep their own order and number (alt-1..9 count the same way), each
-// followed by its tabs, then rows that make a new tab or space.
-// Normal: j/k, ctrl-n/ctrl-p or ↑/↓ move; J/K or }/{ next/previous space; gg top,
-// G last tab; ctrl-d/ctrl-u half a list; 1-9 that space; Enter, l or o go; dd
-// asks to close the tab and y closes it; / or i filters; Esc or q leaves.
-// Filter: type to narrow; ctrl-j/ctrl-k, ctrl-n/ctrl-p or ↑/↓ move; Enter goes;
-// Esc goes back to normal with the filter kept.
-
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, shared, checking } from "herdr";
 
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
-// Space colors are kept by the other mods in shared "space.colors"; read them,
-// never write: a space not given one yet shows the first color.
 function spaceColor(t, p) {
   if (p.name === "~") return t.dim;
   const c = shared("space.colors")?.[p.id] ?? "ansi6";
   return c.startsWith("#") ? c : (MARK[c] ?? t[c]);
 }
 
-// Keep the whole leading emoji in the avatar (the stock picker's rule).
-const EMOJI = /^(?:[#*0-9]️?⃣|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=️)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))️?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:‍\p{Extended_Pictographic}️?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}‍])/u;
+const LEADING_EMOJI = /^(?:[#*0-9]️?⃣|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=️)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))️?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:‍\p{Extended_Pictographic}️?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}‍])/u;
 function spaceAvatar(name) {
-  return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
+  return LEADING_EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
 }
 
-// Normal mode, by keystroke, then by the character typed ("G", "}").
 const NORMAL = {
   j: "down", down: "down", "ctrl-n": "down",
   k: "up", up: "up", "ctrl-p": "up",
@@ -61,7 +47,6 @@ export default class ArPicker extends View {
       cx.notify();
     });
     this.input.on("submit", () => this.go(this.selected()));
-    // A click in the field filters too, so the mode never disagrees with the keyboard.
     this.input.on("focus", (_e, cx) => {
       if (this.mode === "filter") return;
       this.mode = "filter";
@@ -70,8 +55,8 @@ export default class ArPicker extends View {
     });
     this.handle = cx.focus_handle();
     this.handle.focus();
-    // Escape belongs to overlay.close; inside the picker it leaves FILTER first. Bound
-    // on every open: reloading keys.json clears bindings a mod installed.
+    // Herdr binds Escape to overlay.close ahead of key handlers, and reloading keys.json
+    // clears bindings a mod installed, so bind it as an action on every open.
     cx.bind_keys([{ keystroke: "escape", action: "ar_picker_escape", context: "ArPicker" }]);
     if (checking()) return;
     cx.spawn(async (cx) => {
@@ -109,8 +94,8 @@ export default class ArPicker extends View {
       out.push({ kind: "head", w });
       for (const c of ctxs) out.push({ kind: "ctx", ...c });
     }
-    // While filtering, Enter only ever goes to a match.
-    if (!f && this.mode !== "filter") {
+    const matchesOnly = f || this.mode === "filter";
+    if (!matchesOnly) {
       out.push({ kind: "new" });
       out.push({ kind: "space", machine: null });
       for (const m of this.machines) out.push({ kind: "space", machine: m });
@@ -156,7 +141,6 @@ export default class ArPicker extends View {
     else this.close();
   }
 
-  // The selection moved to a space's first tab: by its number, or by one space either way.
   firstTabOf(pickable, w) {
     return w ? pickable.findIndex((r) => r.kind === "ctx" && r.w.id === w.id) : -1;
   }
@@ -184,8 +168,7 @@ export default class ArPicker extends View {
   normalKey(e, pickable, cx) {
     const plain = !e.modifiers.control && !e.modifiers.alt && !e.modifiers.platform;
     const key = e.keystroke;
-    // dd only asks and y closes: a held d can't confirm, even on X11, whose key
-    // repeats look like fresh presses. Any other key keeps the tab.
+    // X11 key repeats look like fresh presses, so a held d repeats dd: only y closes.
     const asked = this.confirm;
     this.confirm = null;
     if (asked) {
@@ -198,7 +181,6 @@ export default class ArPicker extends View {
     this.pending = null;
     const sel = pickable[this.at];
     if (pending?.key === "g" && key === "g") return this.move("top", pickable);
-    // dd asks about the tab the first d was on, and nothing if the row now holds another.
     if (pending?.key === "d" && key === "d") {
       if (sel?.kind === "ctx" && sel.ctx.id === pending.tab) this.confirm = { id: sel.ctx.id, name: sel.ctx.name };
       return;
@@ -227,14 +209,10 @@ export default class ArPicker extends View {
     const t = theme();
     const rows = this.rows();
     const pickable = this.pickable(rows);
-    // Opens on where you are.
     if (this.at === null) this.at = Math.max(0, pickable.findIndex((r) => r.kind === "ctx" && r.w.active && r.ctx.active));
     this.at = Math.max(0, Math.min(this.at, pickable.length - 1));
     const sel = pickable[this.at];
     const filtering = this.mode === "filter";
-    // One continuous strip: each row (and the group title before it) at a fixed
-    // y. Scrolling moves the strip only as far as it takes to keep the selected
-    // row in view, so the keys can't run the selection off the list.
     const H = { head: 29, new: 36, ctx: 32, space: 32 };
     const tops = [];
     let y = 0;
@@ -246,7 +224,6 @@ export default class ArPicker extends View {
     this.scroll = Math.max(0, Math.min(this.scroll, maxScroll));
     const si = rows.indexOf(sel);
     if (si >= 0) {
-      // A key that lands on a space's first tab brings its heading into view too.
       const from = this.revealHeading && rows[si - 1]?.kind === "head" ? si - 1 : si;
       this.revealHeading = false;
       if (tops[from] < this.scroll) this.scroll = tops[from];
@@ -360,7 +337,6 @@ export default class ArPicker extends View {
           .when(fixed, (el) =>
             el.overflow_hidden().on_scroll_wheel((e, cx) => {
               this.scroll = Math.max(0, Math.min(this.scroll - e.delta.y, maxScroll));
-              // The selection follows the wheel, so the next frame doesn't scroll back to it.
               while (this.at < pickable.length - 1 && tops[rows.indexOf(pickable[this.at])] < this.scroll) this.at++;
               while (this.at > 0 && tops[rows.indexOf(pickable[this.at])] + (H[pickable[this.at].kind] ?? 32) > this.scroll + height) this.at--;
               cx.notify();
