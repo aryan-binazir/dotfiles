@@ -18,16 +18,25 @@ pinned by commit SHA. Avoid Shift+digit/punctuation keys. macOS is unverified.
 
 ## Herdr app
 
-`setup.sh` sets the app up too. Install `herdr-app` and `herdr-core` (Omarchy
-packages) and put `cargo`, `nvim` 0.10+, `hunk` and `jq` on PATH, open the app, then
-run `setup.sh`. It:
+Where `herdr-app` is installed it gets this setup too, herdr-triage included: triage
+is the agents list in both Herdrs. `setup.sh` does all of it whenever `herdr-app` is
+on PATH and skips it on a machine without the app. An app whose sidebar still has the
+stock Agents list (no `~/.config/herdr-app/mods/triage/main.js`) is not set up yet.
+
+Install `herdr-app` and `herdr-core` (Omarchy packages) and put `cargo`, `nvim` 0.10+,
+`hunk` and `jq` on PATH, open the app, then run `setup.sh`. It:
 
 1. links `stow/arch-linux/herdr-app/.config/herdr-app/` into `~/.config/herdr-app/`
    (`AGENTS.local.md` there describes the files);
-2. builds herdr-nvim from the pinned plugin checkout, about 25 minutes, once per
+2. installs herdr-triage's app mod: copies `herdr-app/mods/triage` from the
+   `ar.triage` plugin checkout it has just updated to
+   `~/.config/herdr-app/mods/triage`, on every run. The `ar` layout shows it in place
+   of the Agents list; prefix `a` gives it the keyboard, prefix `w` goes to the next
+   thread that needs Ar. After a triage release, rerun `setup.sh` to update the copy;
+3. builds herdr-nvim from the pinned plugin checkout, about 25 minutes, once per
    machine;
-3. switches the app to the `ar` layout, which needs herdr-nvim's mods;
-4. runs herdr-nvim's `app-install --tree nvim`, once per machine. `--tree nvim` makes
+4. switches the app to the `ar` layout, which needs herdr-nvim's mods;
+5. runs herdr-nvim's `app-install --tree nvim`, once per machine. `--tree nvim` makes
    the nvim key open nvim alone, as in the TUI.
 
 - It stops at a file the app already wrote (`settings.json`, `keys.json`): merge
@@ -35,9 +44,14 @@ run `setup.sh`. It:
 - The install rewrites `keys.json` and `layouts/ar.json` only where they lack its
   edits, replacing the link with a file: copy the file over the dotfiles one, remove
   it and rerun. On any layout but `ar` it clones that layout and switches to the
-  clone, hence step 3.
+  clone, hence step 4.
 - After bumping herdr-nvim's pin, run the `cargo build` and `app-install` lines of
   `setup.sh` by hand. `~/.cache/herdr-nvim-build` (900 MB) only speeds that up.
+- Triage here comes from `setup.sh` alone. herdr-triage's own `install.sh` is for an
+  app without these dotfiles: it would write an `alt-a` key into the linked
+  `keys.json`. Never link or edit the copied mod; change it in herdr-triage.
+- MCP clients drive the app through `herdr-triage mcp --app` in the client's own
+  config (herdr-triage README, "Herdr app"); `setup.sh` leaves clients alone.
 - A space on another machine runs `hunk` there.
 
 Verified on Arch only.
@@ -51,4 +65,5 @@ exit 0 in `herdr plugin log list --plugin tab-smart-rename`, the selected model 
 Herdr must show working, then idle/done in `herdr agent list`. Reload
 (`herdr server reload-config`) only when asked; never stop the server. For the app:
 `herdr-app check ~/.config/herdr-app/mods/<mod>` for each linked and herdr-nvim mod,
-then `herdr-app status` shows layout `ar` and no errors.
+then `herdr-app status` shows layout `ar` and no errors, and prefix `a` moves the
+keyboard onto the agents list (its header turns to the accent color).

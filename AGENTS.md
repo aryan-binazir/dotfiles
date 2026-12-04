@@ -10,7 +10,7 @@ The README's layout and installation instructions are stale. Inspect actual sour
 - Link each `stow/scripts/` command Ar runs by name into `~/.local/bin`, and each helper where its caller looks (e.g. `~/.config/tmux/scripts/`); helpers may resolve beside their source. Dev scripts found only in `~/.local/bin` move here and link back. `sync_skills` links skills and global agent rules.
 - Preserve `shell/gw.bash` as a sourced function so it can change the calling shell's directory.
 - For tmux spinner, sound, notifications, daemon lifecycle or click navigation, follow `docs/tmux-agent-attention.md`. Keep optional desktop integrations from breaking core tmux/shell behavior or other terminals.
-- Read first: for `gb`/`gw` cleanup, `docs/git-branch-cleanup.md`; for Herdr, setting up the Herdr app on a machine, `hm` or the `codex --no-daemon` alias, `stow/arch-linux/herdr/.config/herdr/AGENTS.md`; for the Herdr app's keys, mods and layout, `stow/arch-linux/herdr-app/.config/herdr-app/AGENTS.local.md`.
+- Read first: for `gb`/`gw` cleanup, `docs/git-branch-cleanup.md`; for Herdr, the Herdr app's setup (it gets triage wherever it is installed), `hm` or the `codex --no-daemon` alias, `stow/arch-linux/herdr/.config/herdr/AGENTS.md`; for the Herdr app's keys, mods and layout, `stow/arch-linux/herdr-app/.config/herdr-app/AGENTS.local.md`.
 - For Neovim, use the separate repo linked in `README.md`.
 - Ask before changing user-facing behavior or scope, overwriting configs, or making hard-to-reverse changes. Reload live tmux only when requested, using the existing server and installed config; preserve sessions and runtime settings. If no server exists, report that instead of starting one to claim a reload.
 

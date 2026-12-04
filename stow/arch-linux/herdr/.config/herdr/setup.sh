@@ -39,9 +39,15 @@ install jhochenbaum/herdr-hunk-diff 2a3075c66b2739be286c9e2f03501c993b7b8b05 # N
 install ChmaraX/herdr-nvim 2905408e1985db1a319b466ba9873f40e29f5e7a # nvim 0.10+; the app install needs this commit or later
 install iurysza/herdr-tab-smart-rename 37a4c89e0dc35d234b8381337eced577eb517f8b # Bun 1.2.23+ on the server PATH
 
-# The app, while its window is open: herdr-nvim's own install into Ar's layout. The
+# The app: the triage plugin's mod for it, a copy that follows the installed plugin.
+# Then, while its window is open, herdr-nvim's own install into Ar's layout. The
 # layout needs herdr-nvim's mods, so it is shown only once the long build is done.
 if command -v herdr-app >/dev/null; then
+  triage=$(ls -dt "$cfg"/plugins/github-installations/ar.triage-*/*/checkout/herdr-app/mods/triage 2>/dev/null | head -1)
+  if [ -n "$triage" ]; then
+    rm -rf "$HOME/.config/herdr-app/mods/triage"
+    cp -R "$triage" "$HOME/.config/herdr-app/mods/triage"
+  fi
   if herdr-app status >/dev/null 2>&1; then
     installed=$HOME/.config/herdr-app/mods/herdr-nvim/main.js
     build=$HOME/.cache/herdr-nvim-build
