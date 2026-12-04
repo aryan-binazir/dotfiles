@@ -42,8 +42,6 @@ const NORMAL = {
 };
 const FILTER = { "ctrl-j": "down", "ctrl-n": "down", down: "down", "ctrl-k": "up", "ctrl-p": "up", up: "up" };
 const PAGE = 5;
-// The app's keymap keeps bindings, so the Escape binding is installed once.
-let escapeBound = false;
 
 export default class ArPicker extends View {
   init(_props, cx) {
@@ -71,8 +69,9 @@ export default class ArPicker extends View {
     });
     this.handle = cx.focus_handle();
     this.handle.focus();
-    // Escape belongs to overlay.close; inside the picker it leaves Filter first.
-    if (!escapeBound) escapeBound = cx.bind_keys([{ keystroke: "escape", action: "ar_picker_escape", context: "ArPicker" }]) > 0;
+    // Escape belongs to overlay.close; inside the picker it leaves FILTER first. Bound
+    // on every open: reloading keys.json clears bindings a mod installed.
+    cx.bind_keys([{ keystroke: "escape", action: "ar_picker_escape", context: "ArPicker" }]);
     if (checking()) return;
     cx.spawn(async (cx) => {
       try {
@@ -174,6 +173,7 @@ export default class ArPicker extends View {
       prevSpace: () => this.firstTabOf(pickable, groups[here - 1]),
     }[action]();
     if (to >= 0) this.at = to;
+    this.revealHeading = true;
   }
 
   normalKey(e, pickable, cx) {
@@ -196,6 +196,7 @@ export default class ArPicker extends View {
       const w = spaces().find((s) => s.index === Number(key));
       const to = this.firstTabOf(pickable, w);
       if (to >= 0) this.at = to;
+      this.revealHeading = true;
       return;
     }
     const action = NORMAL[key] ?? (plain ? NORMAL[e.key_char] : undefined);
@@ -233,8 +234,9 @@ export default class ArPicker extends View {
     this.scroll = Math.max(0, Math.min(this.scroll, maxScroll));
     const si = rows.indexOf(sel);
     if (si >= 0) {
-      // A space's first tab comes into view with its heading.
-      const from = rows[si - 1]?.kind === "head" ? si - 1 : si;
+      // A key that lands on a space's first tab brings its heading into view too.
+      const from = this.revealHeading && rows[si - 1]?.kind === "head" ? si - 1 : si;
+      this.revealHeading = false;
       if (tops[from] < this.scroll) this.scroll = tops[from];
       if (tops[si] + (H[sel.kind] ?? 32) > this.scroll + height) this.scroll = tops[si] + (H[sel.kind] ?? 32) - height;
     }
