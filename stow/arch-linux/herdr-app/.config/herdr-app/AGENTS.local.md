@@ -6,6 +6,9 @@ changed in one changes in the other. The `ar` layout is a clone of `main`.
 - `keys.json`: direct keys.
 - `mods/ar-prefix`: prefix (`ctrl-b`) keys, resize mode, the close prompt, copy
   mode (`copy.js`) and the TUI hunk plugin's review keys (`hunk.js`).
+- `mods/ar-picker`: the prefix's `s`, a vim-keyed cut of the stock `picker`
+  (`g` still opens the stock one); after an app update, compare its `main.js`
+  with `picker`'s.
 - `mods/ar-agents`: the sidebar's agents list, cut from `sheet-side` with
   two-line rows; after an app update, compare its `agents.js` and `sidebar.js`
   with `sheet-side`'s.

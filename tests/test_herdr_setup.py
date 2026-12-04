@@ -82,7 +82,7 @@ class SetupTests(unittest.TestCase):
         for name in ("config.toml", "plugins/confirm-close", "plugins/last-workspace",
                      "plugins/config/tab-smart-rename"):
             self.assertEqual(os.readlink(self.cfg / name), str(self.tmp / HERDR / name))
-        for name in ("AGENTS.local.md", "keys.json", "settings.json", "mods/ar-prefix", "layouts/ar.json"):
+        for name in ("AGENTS.local.md", "keys.json", "settings.json", "mods/ar-prefix", "mods/ar-picker", "layouts/ar.json"):
             self.assertEqual(os.readlink(self.tmp / "home/.config/herdr-app" / name), str(self.tmp / APP / name))
         self.assertTrue((self.tmp / "home/.local/bin/hm").samefile(self.tmp / "stow/scripts/hm"))
         self.assertRegex(calls, "^" + self.relinks() + f"plugin install {TRIAGE} --ref {OLD}\n"
