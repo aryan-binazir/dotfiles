@@ -5,6 +5,9 @@ from `~/repos/dotfiles`; it owns links and plugin pins. Add plugins there after
 reviewing their code, hooks and platforms: local ones under `plugins/`, third-party
 pinned by commit SHA. Avoid Shift+digit/punctuation keys. macOS is unverified.
 
+- `setup.sh` needs a terminal: `herdr plugin install` refuses a remote plugin without
+  one. With none, run the refused `herdr plugin install <repo> --ref <pin> --yes`
+  (pins are in `setup.sh`; triage follows its repo's HEAD), then rerun `setup.sh`.
 - Never run hunk-diff's `setup-keys` action; it writes into `config.toml`.
 - Codex threads close and reopen in `ar.triage` only without Codex's shared
   app-server, hence the shell rc alias `codex --no-daemon`.
@@ -51,7 +54,9 @@ Install `herdr-app` and `herdr-core` (Omarchy packages) and put `cargo`, `nvim` 
   app without these dotfiles: it would write an `alt-a` key into the linked
   `keys.json`. Never link or edit the copied mod; change it in herdr-triage.
 - MCP clients drive the app through `herdr-triage mcp --app` in the client's own
-  config (herdr-triage README, "Herdr app"); `setup.sh` leaves clients alone.
+  config (herdr-triage README, "Herdr app"); `setup.sh` leaves clients alone. Name
+  that entry `herdr-app`: the plugin's is `herdr`, and each drives one Herdr,
+  whichever the agent runs in.
 - A space on another machine runs `hunk` there.
 
 Verified on Arch only.
