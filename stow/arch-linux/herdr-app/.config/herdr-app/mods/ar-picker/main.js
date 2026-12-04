@@ -42,6 +42,8 @@ const NORMAL = {
 };
 const FILTER = { "ctrl-j": "down", "ctrl-n": "down", down: "down", "ctrl-k": "up", "ctrl-p": "up", up: "up" };
 const PAGE = 5;
+// The app's keymap keeps bindings, so the Escape binding is installed once.
+let escapeBound = false;
 
 export default class ArPicker extends View {
   init(_props, cx) {
@@ -59,11 +61,18 @@ export default class ArPicker extends View {
       this.at = Math.max(0, pickable.findIndex((r) => r.kind === "ctx" && r.ctx.id === was));
       cx.notify();
     });
-    this.input.on("submit", (_e, cx) => this.go(this.selected(), cx));
+    this.input.on("submit", () => this.go(this.selected()));
+    // A click in the field filters too, so the mode never disagrees with the keyboard.
+    this.input.on("focus", (_e, cx) => {
+      if (this.mode === "filter") return;
+      this.mode = "filter";
+      this.pending = null;
+      cx.notify();
+    });
     this.handle = cx.focus_handle();
     this.handle.focus();
     // Escape belongs to overlay.close; inside the picker it leaves Filter first.
-    cx.bind_keys([{ keystroke: "escape", action: "ar_picker_escape", context: "ArPicker" }]);
+    if (!escapeBound) escapeBound = cx.bind_keys([{ keystroke: "escape", action: "ar_picker_escape", context: "ArPicker" }]) > 0;
     if (checking()) return;
     cx.spawn(async (cx) => {
       try {
@@ -101,7 +110,7 @@ export default class ArPicker extends View {
       for (const c of ctxs) out.push({ kind: "ctx", ...c });
     }
     // While filtering, Enter only ever goes to a match.
-    if (!f) {
+    if (!f && this.mode !== "filter") {
       out.push({ kind: "new" });
       out.push({ kind: "space", machine: null });
       for (const m of this.machines) out.push({ kind: "space", machine: m });
@@ -117,7 +126,7 @@ export default class ArPicker extends View {
     return this.pickable()[this.at ?? 0];
   }
 
-  go(r, cx) {
+  go(r) {
     if (!r) return;
     this.close();
     if (r.kind === "ctx") run("tab.select", { id: r.ctx.id });
@@ -128,8 +137,10 @@ export default class ArPicker extends View {
   setMode(mode, cx) {
     this.mode = mode;
     this.pending = null;
-    if (mode === "filter") this.input.focus();
-    else {
+    if (mode === "filter") {
+      this.input.focus();
+      this.at = Math.min(this.at ?? 0, Math.max(0, this.pickable().length - 1));
+    } else {
       this.input.blur();
       this.handle.focus();
     }
@@ -158,7 +169,7 @@ export default class ArPicker extends View {
       pageDown: () => Math.min(last, this.at + PAGE),
       pageUp: () => Math.max(0, this.at - PAGE),
       top: () => 0,
-      bottom: () => (tabs.length ? pickable.lastIndexOf(tabs[tabs.length - 1]) : last),
+      bottom: () => (tabs.length ? pickable.lastIndexOf(tabs[tabs.length - 1]) : this.at),
       nextSpace: () => this.firstTabOf(pickable, groups[here + 1]),
       prevSpace: () => this.firstTabOf(pickable, groups[here - 1]),
     }[action]();
@@ -168,16 +179,19 @@ export default class ArPicker extends View {
   normalKey(e, pickable, cx) {
     const plain = !e.modifiers.control && !e.modifiers.alt && !e.modifiers.platform;
     const key = e.keystroke;
+    // Only a fresh press completes gg or dd, never a held key repeating.
+    if (e.is_held && (key === "g" || key === "d")) return;
     const pending = this.pending;
     this.pending = null;
-    if (pending === "g" && key === "g") return this.move("top", pickable);
-    if (pending === "d" && key === "d") {
-      const sel = pickable[this.at];
-      if (sel?.kind !== "ctx") return;
+    const sel = pickable[this.at];
+    if (pending?.key === "g" && key === "g") return this.move("top", pickable);
+    // dd closes the tab the first d was on, and nothing if the row now holds another.
+    if (pending?.key === "d" && key === "d") {
+      if (sel?.kind !== "ctx" || sel.ctx.id !== pending.tab) return;
       this.close();
       return run("tab.close", { id: sel.ctx.id });
     }
-    if ((key === "g" || key === "d") && !e.is_held) return void (this.pending = key);
+    if (key === "g" || key === "d") return void (this.pending = { key, tab: sel?.ctx?.id });
     if (/^[1-9]$/.test(key)) {
       const w = spaces().find((s) => s.index === Number(key));
       const to = this.firstTabOf(pickable, w);
@@ -185,7 +199,7 @@ export default class ArPicker extends View {
       return;
     }
     const action = NORMAL[key] ?? (plain ? NORMAL[e.key_char] : undefined);
-    if (action === "go") return this.go(pickable[this.at], cx);
+    if (action === "go") return this.go(pickable[this.at]);
     if (action === "filter") return this.setMode("filter", cx);
     if (action === "close") return this.close();
     if (action) this.move(action, pickable);
@@ -219,7 +233,9 @@ export default class ArPicker extends View {
     this.scroll = Math.max(0, Math.min(this.scroll, maxScroll));
     const si = rows.indexOf(sel);
     if (si >= 0) {
-      if (tops[si] < this.scroll) this.scroll = tops[si];
+      // A space's first tab comes into view with its heading.
+      const from = rows[si - 1]?.kind === "head" ? si - 1 : si;
+      if (tops[from] < this.scroll) this.scroll = tops[from];
       if (tops[si] + (H[sel.kind] ?? 32) > this.scroll + height) this.scroll = tops[si] + (H[sel.kind] ?? 32) - height;
     }
     const place = (el, i) =>
@@ -258,8 +274,7 @@ export default class ArPicker extends View {
           .text_color(t.muted)
           .cursor_pointer()
           .when(on, (el) => el.bg(t.hover))
-          .hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) => this.go(r, cx))
+          .on_click(() => this.go(r))
           .child(div().w(12).child("+"))
           .child(label);
       }
@@ -275,8 +290,7 @@ export default class ArPicker extends View {
         .items_center()
         .cursor_pointer()
         .when(on, (el) => el.bg(t.hover))
-        .hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => this.go(r, cx))
+        .on_click(() => this.go(r))
         .child(this.glyph(t, r.ctx.status))
         .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.ctx.name))
         .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
