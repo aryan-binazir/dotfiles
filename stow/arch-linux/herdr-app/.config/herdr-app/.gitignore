@@ -1,2 +1,14 @@
+# The app writes its own files here; track only Ar's config and ar-* mods.
+/*
+!/.gitignore
+!/AGENTS.local.md
+!/keys.json
+!/settings.json
+!/layouts/
+/layouts/*
+!/layouts/ar.json
+!/mods/
+/mods/*
+!/mods/ar-*/
 mods/*/gpui-kit.d.ts
 mods/*/jsconfig.json
