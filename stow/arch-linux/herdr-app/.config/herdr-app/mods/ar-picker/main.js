@@ -4,7 +4,7 @@
 // followed by its tabs, then rows that make a new tab or space.
 // Normal: j/k, ctrl-n/ctrl-p or ↑/↓ move; J/K or }/{ next/previous space; gg top,
 // G last tab; ctrl-d/ctrl-u half a list; 1-9 that space; Enter, l or o go; dd
-// closes the tab; / or i filters; Esc or q leaves.
+// asks to close the tab and y closes it; / or i filters; Esc or q leaves.
 // Filter: type to narrow; ctrl-j/ctrl-k, ctrl-n/ctrl-p or ↑/↓ move; Enter goes;
 // Esc goes back to normal with the filter kept.
 
@@ -47,6 +47,7 @@ export default class ArPicker extends View {
   init(_props, cx) {
     this.mode = "normal";
     this.pending = null;
+    this.confirm = null;
     this.filter = "";
     this.at = null;
     this.scroll = 0;
@@ -136,6 +137,7 @@ export default class ArPicker extends View {
   setMode(mode, cx) {
     this.mode = mode;
     this.pending = null;
+    this.confirm = null;
     if (mode === "filter") {
       this.input.focus();
       this.at = Math.min(this.at ?? 0, Math.max(0, this.pickable().length - 1));
@@ -147,7 +149,10 @@ export default class ArPicker extends View {
   }
 
   escape(cx) {
-    if (this.mode === "filter") this.setMode("normal", cx);
+    if (this.confirm) {
+      this.confirm = null;
+      cx.notify();
+    } else if (this.mode === "filter") this.setMode("normal", cx);
     else this.close();
   }
 
@@ -179,21 +184,26 @@ export default class ArPicker extends View {
   normalKey(e, pickable, cx) {
     const plain = !e.modifiers.control && !e.modifiers.alt && !e.modifiers.platform;
     const key = e.keystroke;
-    // gg and dd take two fresh presses: a repeat never arms or completes them, and
-    // the first key must come up in between, since X11 repeats arrive without is_held.
+    // dd only asks and y closes: a held d can't confirm, even on X11, whose key
+    // repeats look like fresh presses. Any other key keeps the tab.
+    const asked = this.confirm;
+    this.confirm = null;
+    if (asked) {
+      if (key !== "y" || e.is_held) return;
+      this.close();
+      return run("tab.close", { id: asked.id });
+    }
     if (e.is_held && (key === "g" || key === "d")) return;
     const pending = this.pending;
-    if (pending && key === pending.key && !pending.released) return;
     this.pending = null;
     const sel = pickable[this.at];
     if (pending?.key === "g" && key === "g") return this.move("top", pickable);
-    // dd closes the tab the first d was on, and nothing if the row now holds another.
+    // dd asks about the tab the first d was on, and nothing if the row now holds another.
     if (pending?.key === "d" && key === "d") {
-      if (sel?.kind !== "ctx" || sel.ctx.id !== pending.tab) return;
-      this.close();
-      return run("tab.close", { id: sel.ctx.id });
+      if (sel?.kind === "ctx" && sel.ctx.id === pending.tab) this.confirm = { id: sel.ctx.id, name: sel.ctx.name };
+      return;
     }
-    if (key === "g" || key === "d") return void (this.pending = { key, tab: sel?.ctx?.id, released: false });
+    if (key === "g" || key === "d") return void (this.pending = { key, tab: sel?.ctx?.id });
     if (/^[1-9]$/.test(key)) {
       const w = spaces().find((s) => s.index === Number(key));
       const to = this.firstTabOf(pickable, w);
@@ -305,6 +315,7 @@ export default class ArPicker extends View {
     const hint = filtering
       ? "type to filter · ctrl-j/k move · enter go · esc normal"
       : "j/k move · J/K space · 1-9 space · gg/G · enter go · / filter · dd close tab · q quit";
+    const asking = this.confirm ? `Close ${this.confirm.name}? y closes it, any other key keeps it` : null;
 
     return v_flex()
       .id("ar-picker")
@@ -325,9 +336,6 @@ export default class ArPicker extends View {
         } else this.normalKey(e, pickable, cx);
         cx.stop_propagation();
         cx.notify();
-      })
-      .on_key_up((e) => {
-        if (this.pending && e.key === this.pending.key) this.pending.released = true;
       })
       .child(
         h_flex().items_center().gap(8)
@@ -359,6 +367,6 @@ export default class ArPicker extends View {
             }))
           .children(rows.map((r, i) => (visible(i) ? place(row(r), i) : null)).filter(Boolean)),
       )
-      .child(div().text_size(11).text_color(t.dim).child(hint));
+      .child(div().text_size(11).text_color(asking ? t.blocked : t.dim).child(asking ?? hint));
   }
 }
