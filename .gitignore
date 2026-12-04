@@ -38,3 +38,6 @@ id_ecdsa*
 *.asc
 # Agent scratch space
 _scratch/
+
+# Python bytecode
+__pycache__/

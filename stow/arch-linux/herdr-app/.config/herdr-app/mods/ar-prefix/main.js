@@ -7,7 +7,7 @@ import { View } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { CopyMode } from "./copy.js";
 import { review, sendReview } from "./hunk.js";
-import { run, hc, home, props, shared, closeOverlay, openOverlay, focused, panes, agents, terminals, notify, theme } from "herdr";
+import { run, hc, home, props, shared, closeOverlay, openOverlay, focused, panes, terminals, notify, theme } from "herdr";
 
 const cmd = (name, args = {}) => () => run(name, args);
 const go = (direction) => cmd("pane.go", { direction });
@@ -20,14 +20,12 @@ const cyclePane = (by) => () => {
   const next = inTab[(inTab.findIndex((p) => p.focused) + by + inTab.length) % inTab.length];
   if (next) run("pane.focus", { pane: next.pane });
 };
-// Blocked before done, longest-waiting first.
-const needsYou = () => {
-  const waiting = agents()
-    .filter((a) => !a.focused && (a.status === "blocked" || a.status === "done"))
-    .sort((a, b) => (a.status === b.status ? (a.since ?? 0) - (b.since ?? 0) : a.status === "blocked" ? -1 : 1));
-  if (waiting[0]) run("pane.focus", { pane: waiting[0].pane });
+// The triage list (herdr-triage's app mod) takes the keyboard: j/k, enter, s, z, u, p, r, n, U.
+const triage = () => {
+  run("layout.show", { id: "sidebar" });
+  run("triage.focus");
 };
-// ar-agents records the space shown before this one.
+// ar-space records the space shown before this one.
 const lastSpace = () => {
   const id = shared("ar.space")?.previous;
   if (id) run("space.select", { id });
@@ -59,6 +57,7 @@ const KEYS = {
   s: cmd("mod.open", { name: "ar-picker" }),
   g: cmd("mod.open", { name: "picker" }),
   b: cmd("layout.toggle", { id: "sidebar" }),
+  a: triage,
   f: hm,
   e: cmd("mod.open", { name: "herdr-nvim" }),
   "shift-e": cmd("herdr-nvim.pick"),
@@ -71,7 +70,7 @@ const KEYS = {
 
   "]": cmd("agent.next"),
   "\\": cmd("agent.prev"),
-  w: needsYou,
+  w: cmd("triage.next"),
 
   '"': cmd("pane.split", { direction: "down" }),
   "%": cmd("pane.split", { direction: "right" }),

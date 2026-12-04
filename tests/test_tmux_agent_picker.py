@@ -109,14 +109,14 @@ class PickerTest(unittest.TestCase):
         scripts.mkdir(parents=True)
         (scripts / 'tmux-agent-picker').symlink_to(source)
         self.tmux('set-environment', '-g', 'HOME', str(home))
-        binding = next(line for line in CONFIG.read_text().splitlines() if line.startswith('bind b '))
+        binding = next(line for line in CONFIG.read_text().splitlines() if line.startswith('bind a '))
         config = self.directory / 'picker.conf'
         config.write_text(binding + '\n')
         self.tmux('source-file', str(config))
 
     def open_popup(self, fd):
         self.output[fd] = b''
-        os.write(fd, b'\x02b')
+        os.write(fd, b'\x02a')
         self.until(lambda: b'SESSION' in self.output[fd] and b'Enter:' in self.output[fd])
 
     def keys_and_wait(self, fd, keys, text):
@@ -793,7 +793,7 @@ class PickerTest(unittest.TestCase):
         self.load_binding()
         fd, client = self.attach()
         self.output[fd] = b''
-        os.write(fd, b'\x02b')
+        os.write(fd, b'\x02a')
         try:
             self.until(started.exists)
             snapshots = list(temporary.glob('tmux-agent-picker-*/snapshot'))

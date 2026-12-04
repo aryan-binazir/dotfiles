@@ -9,9 +9,13 @@ changed in one changes in the other. The `ar` layout is a clone of `main`.
 - `mods/ar-picker`: the prefix's `s`, a vim-keyed cut of the stock `picker`
   (`g` still opens the stock one); after an app update, compare its `main.js`
   with `picker`'s.
-- `mods/ar-agents`: the sidebar's agents list, cut from `sheet-side` with
-  two-line rows; after an app update, compare its `agents.js` and `sidebar.js`
-  with `sheet-side`'s.
+- `mods/triage`: the sidebar's agents list, herdr-triage's mod for the app, outside
+  dotfiles: `setup.sh` copies it from the installed TUI plugin, so change it in
+  herdr-triage, not here. The prefix's `a` gives it the keyboard (`j`/`k`, `enter`,
+  `s` settle, `z` snooze, `u`, `p`, `r`, `n` new agent, `U` undo); the prefix's `w`
+  is its `triage.next`.
+- `mods/ar-space`: records the space shown before this one for the prefix's `L`. It
+  draws nothing; it is a 1px block in the `ar` layout because only a shown mod runs.
 - `settings.json`: the TUI's status colors, accent and worktree directory.
 - `mods/herdr-nvim`, `mods/herdr-nvim-header`: herdr-nvim's own install, outside
   dotfiles. It put the Files block, the sync block and pane headers in the `ar`

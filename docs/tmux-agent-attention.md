@@ -36,7 +36,7 @@ stops. The internal frame is not exported to new pane processes.
 
 ## Agent popup
 
-`prefix b` opens a centered, searchable list of AI panes across the current tmux
+`prefix a` opens a centered, searchable list of AI panes across the current tmux
 server. The columns are **Session**, **Window** (number and name), **Agent**,
 **Status**, **Age**, and **Output**, with a **#** column labeling number shortcuts. Help stays at the
 bottom, leaving the column headers above the list.
@@ -227,7 +227,7 @@ background worker without blocking the monitor or holding its handover lock.
 | macOS with `terminal-notifier` | Native notification | Activates Ghostty, then opens the agent picker. |
 | macOS without `terminal-notifier` | `osascript display notification` | Informational only. |
 
-Clicking a notification opens the `prefix b` agent picker on the most recently
+Clicking a notification opens the `prefix a` agent picker on the most recently
 active terminal tmux client (control-mode clients are skipped), highlighting the
 notifying agent's row. Enter jumps to it; Escape closes the picker without
 navigating. If that pane closed or is no longer listed, the picker starts on its
