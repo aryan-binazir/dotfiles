@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HERDR = "stow/arch-linux/herdr/.config/herdr"
+APP = "stow/arch-linux/herdr-app/.config/herdr-app"
 TRIAGE = "aryan-binazir/herdr-triage"
 OLD, NEW = "a" * 40, "b" * 40
 HERDR_STUB = """#!/bin/sh
@@ -21,6 +22,24 @@ GIT_STUB = """#!/bin/sh
 [ "$1" = ls-remote ] && [ -n "${TRIAGE_HEAD-}" ] || exit 128
 printf '%s\\tHEAD\\n' "$TRIAGE_HEAD"
 """
+# A closed window until $TEST_DIR/window exists.
+APP_STUB = """#!/bin/sh
+[ -e "$TEST_DIR/window" ] || { echo "herdr-app: no Herdr window" >&2; exit 2; }
+[ "$1" != do ] || echo "herdr-app $*" >>"$TEST_DIR/app-calls"
+"""
+# Builds a herdr-nvim that installs the mod's main.js.
+CARGO_STUB = """#!/bin/sh
+echo "cargo $*" >>"$TEST_DIR/app-calls"
+for target; do :; done
+mkdir -p "$target/release"
+cat >"$target/release/herdr-nvim" <<'NVIM'
+#!/bin/sh
+echo "herdr-nvim $*" >>"$TEST_DIR/app-calls"
+mkdir -p "$HOME/.config/herdr-app/mods/herdr-nvim"
+touch "$HOME/.config/herdr-app/mods/herdr-nvim/main.js"
+NVIM
+chmod +x "$target/release/herdr-nvim"
+"""
 
 
 class SetupTests(unittest.TestCase):
@@ -28,10 +47,10 @@ class SetupTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         tmp = self.tmp = Path(temporary.name).resolve()
-        for path in (HERDR, "stow/scripts"):
+        for path in (HERDR, APP, "stow/scripts"):
             shutil.copytree(ROOT / path, tmp / path)
         (tmp / "bin").mkdir()
-        for name, stub in (("herdr", HERDR_STUB), ("git", GIT_STUB)):
+        for name, stub in (("herdr", HERDR_STUB), ("git", GIT_STUB), ("herdr-app", APP_STUB), ("cargo", CARGO_STUB)):
             (tmp / "bin" / name).write_text(stub)
             (tmp / "bin" / name).chmod(0o755)
         self.cfg = tmp / "home/.config/herdr"
@@ -63,10 +82,30 @@ class SetupTests(unittest.TestCase):
         for name in ("config.toml", "plugins/confirm-close", "plugins/last-workspace",
                      "plugins/config/tab-smart-rename"):
             self.assertEqual(os.readlink(self.cfg / name), str(self.tmp / HERDR / name))
+        for name in ("AGENTS.local.md", "keys.json", "settings.json", "mods/ar-prefix", "layouts/ar.json"):
+            self.assertEqual(os.readlink(self.tmp / "home/.config/herdr-app" / name), str(self.tmp / APP / name))
         self.assertTrue((self.tmp / "home/.local/bin/hm").samefile(self.tmp / "stow/scripts/hm"))
         self.assertRegex(calls, "^" + self.relinks() + f"plugin install {TRIAGE} --ref {OLD}\n"
                          r"(plugin install \S+ --ref [0-9a-f]{40}\n){3}$")
         self.assertEqual(self.run_setup(), self.relinks())
+
+    def test_app_gets_its_layout_and_herdr_nvim_once_its_window_is_open(self):
+        closed = self.setup_sh()
+        self.assertEqual(closed.returncode, 0, closed.stderr)
+        self.assertIn("open the Herdr app and rerun", closed.stderr)
+        self.assertFalse((self.tmp / "app-calls").exists())
+
+        (self.tmp / "window").touch()
+        checkout = self.cfg / "plugins/github-installations/chmarax.herdr-nvim-1/1-0/checkout"
+        checkout.mkdir(parents=True)
+        self.run_setup()
+        layout = "herdr-app do layout.switch --name ar\n"
+        installed = (f"cargo build --release --locked --manifest-path {checkout}/Cargo.toml"
+                     f" --target-dir {self.tmp}/home/.cache/herdr-nvim-build\n" + layout +
+                     f"herdr-nvim app-install --source {checkout} --tree nvim\n")
+        self.assertEqual((self.tmp / "app-calls").read_text(), installed)
+        self.run_setup()
+        self.assertEqual((self.tmp / "app-calls").read_text(), installed + layout)
 
     def test_triage_follows_upstream_head_and_stays_put_offline(self):
         self.run_setup()
