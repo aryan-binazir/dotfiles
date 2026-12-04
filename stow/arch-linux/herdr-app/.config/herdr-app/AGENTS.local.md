@@ -6,6 +6,11 @@ changed in one changes in the other. The `ar` layout is a clone of `main`.
 - `keys.json`: direct keys.
 - `mods/ar-prefix`: prefix (`ctrl-b`) keys, resize mode, the close prompt, copy
   mode (`copy.js`) and the TUI hunk plugin's review keys (`hunk.js`).
+- `mods/ar-picker`: the prefix's `s`, a vim-keyed cut of the stock `picker`
+  (`g` still opens the stock one): spaces in their own order, numbered like
+  `alt-1..9`; `j`/`k`, `J`/`K` space, `1`-`9`, `gg`/`G`, `enter`, `/` filter,
+  `dd` then `y` closes a tab. After an app update, compare its `main.js` with
+  `picker`'s.
 - `mods/triage`: the sidebar's agents list, herdr-triage's mod for the app, outside
   dotfiles: `setup.sh` copies it from the installed TUI plugin, so change it in
   herdr-triage, not here. The prefix's `a` gives it the keyboard (`j`/`k`, `enter`,

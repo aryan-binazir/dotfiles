@@ -54,7 +54,7 @@ const KEYS = {
   "shift-s": cmd("app.settings"),
   "?": cmd("app.help"),
   d: cmd("window.close"),
-  s: cmd("mod.open", { name: "picker" }),
+  s: cmd("mod.open", { name: "ar-picker" }),
   g: cmd("mod.open", { name: "picker" }),
   b: cmd("layout.toggle", { id: "sidebar" }),
   a: triage,
