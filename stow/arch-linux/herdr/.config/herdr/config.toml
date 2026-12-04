@@ -126,6 +126,7 @@ agent_panel_sort = "priority"
 [ui.sidebar.agents]
 rows = [
   ["state_icon", "machine", "workspace", "tab"],
+  ["$triage_title"],
   ["agent", { token = "state_text", rules = [
     # T3 Code's status colors (Working, Completed, Pending Approval)
     { equals = "working", fg = "#7dd3fc", bold = true },
