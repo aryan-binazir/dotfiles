@@ -179,9 +179,10 @@ export default class ArPicker extends View {
   normalKey(e, pickable, cx) {
     const plain = !e.modifiers.control && !e.modifiers.alt && !e.modifiers.platform;
     const key = e.keystroke;
+    // gg and dd take two fresh presses: a repeat never arms or completes them, and
+    // the first key must come up in between, since X11 repeats arrive without is_held.
+    if (e.is_held && (key === "g" || key === "d")) return;
     const pending = this.pending;
-    // Only a fresh press completes gg or dd: the first key must come up in between,
-    // since X11 key repeats arrive without is_held.
     if (pending && key === pending.key && !pending.released) return;
     this.pending = null;
     const sel = pickable[this.at];
@@ -326,7 +327,7 @@ export default class ArPicker extends View {
         cx.notify();
       })
       .on_key_up((e) => {
-        if (this.pending && e.keystroke === this.pending.key) this.pending.released = true;
+        if (this.pending && e.key === this.pending.key) this.pending.released = true;
       })
       .child(
         h_flex().items_center().gap(8)
