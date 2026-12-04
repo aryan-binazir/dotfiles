@@ -1,13 +1,15 @@
 # Herdr
 
 Config lives at `~/.config/herdr/`, not `~/.herdr`. On each machine run `setup.sh`
-from `~/repos/dotfiles`; it owns links and plugin pins. Add plugins there after
+from `~/repos/dotfiles`; it owns links and plugins. Add plugins there after
 reviewing their code, hooks and platforms: local ones under `plugins/`, third-party
-pinned by commit SHA. Avoid Shift+digit/punctuation keys. macOS is unverified.
+unpinned. Avoid Shift+digit/punctuation keys. macOS is unverified.
 
+- Before any Herdr work, run `setup.sh`: it installs every plugin at its repo's
+  latest commit. Don't trust `herdr plugin update`; it can call a stale plugin current.
 - `setup.sh` needs a terminal: `herdr plugin install` refuses a remote plugin without
-  one. With none, run the refused `herdr plugin install <repo> --ref <pin> --yes`
-  (pins are in `setup.sh`; triage follows its repo's HEAD), then rerun `setup.sh`.
+  one. With none, run the refused `herdr plugin install <repo> --ref <HEAD> --yes`,
+  then rerun `setup.sh`.
 - Never run hunk-diff's `setup-keys` action; it writes into `config.toml`.
 - Codex threads close and reopen in `ar.triage` only without Codex's shared
   app-server, hence the shell rc alias `codex --no-daemon`.
@@ -36,10 +38,10 @@ Install `herdr-app` and `herdr-core` (Omarchy packages) and put `cargo`, `nvim` 
    `~/.config/herdr-app/mods/triage`, on every run. The `ar` layout shows it in place
    of the Agents list; prefix `a` gives it the keyboard, prefix `w` goes to the next
    thread that needs Ar. After a triage release, rerun `setup.sh` to update the copy;
-3. builds herdr-nvim from the pinned plugin checkout, about 25 minutes, once per
-   machine;
+3. builds herdr-nvim from the plugin checkout, about 3-25 minutes, once per
+   plugin update;
 4. switches the app to the `ar` layout, which needs herdr-nvim's mods;
-5. runs herdr-nvim's `app-install --tree nvim`, once per machine. `--tree nvim` makes
+5. runs herdr-nvim's `app-install --tree nvim`, once per plugin update. `--tree nvim` makes
    the nvim key open nvim alone, as in the TUI.
 
 - It stops at a file the app already wrote (`settings.json`, `keys.json`): merge
@@ -48,8 +50,8 @@ Install `herdr-app` and `herdr-core` (Omarchy packages) and put `cargo`, `nvim` 
   edits, replacing the link with a file: copy the file over the dotfiles one, remove
   it and rerun. On any layout but `ar` it clones that layout and switches to the
   clone, hence step 4.
-- After bumping herdr-nvim's pin, run the `cargo build` and `app-install` lines of
-  `setup.sh` by hand. `~/.cache/herdr-nvim-build` (900 MB) only speeds that up.
+- `~/.cache/herdr-nvim-build` (900 MB) speeds rebuilds and records the installed
+  checkout.
 - Triage here comes from `setup.sh` alone. herdr-triage's own `install.sh` is for an
   app without these dotfiles: it would write an `alt-a` key into the linked
   `keys.json`. Never link or edit the copied mod; change it in herdr-triage.

@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HERDR = "stow/arch-linux/herdr/.config/herdr"
 APP = "stow/arch-linux/herdr-app/.config/herdr-app"
 TRIAGE = "aryan-binazir/herdr-triage"
+PLUGINS = (TRIAGE, "jhochenbaum/herdr-hunk-diff", "ChmaraX/herdr-nvim", "iurysza/herdr-tab-smart-rename")
 OLD, NEW = "a" * 40, "b" * 40
 HERDR_STUB = """#!/bin/sh
 echo "$*" >>"$TEST_DIR/calls"
@@ -72,12 +73,15 @@ class SetupTests(unittest.TestCase):
         return (f"plugin list\nplugin link {self.cfg}/plugins/confirm-close {confirm_close}\n"
                 f"plugin link {self.cfg}/plugins/last-workspace --enabled\n")
 
+    def installs(self, head, plugins=PLUGINS):
+        return "".join(f"plugin install {p} --ref {head}\n" for p in plugins)
+
     def disable(self, key):
         state = self.tmp / "state"
         state.write_text("".join(line.replace("enabled [", "disabled [") if key in line else line
                                  for line in state.read_text().splitlines(keepends=True)))
 
-    def test_links_registers_and_pins_then_reruns_only_refresh_local_plugins(self):
+    def test_links_registers_and_installs_heads_then_reruns_only_refresh_local_plugins(self):
         calls = self.run_setup()
         for name in ("config.toml", "plugins/confirm-close", "plugins/last-workspace",
                      "plugins/config/tab-smart-rename"):
@@ -85,8 +89,7 @@ class SetupTests(unittest.TestCase):
         for name in ("AGENTS.local.md", "keys.json", "settings.json", "mods/ar-prefix", "mods/ar-picker", "layouts/ar.json"):
             self.assertEqual(os.readlink(self.tmp / "home/.config/herdr-app" / name), str(self.tmp / APP / name))
         self.assertTrue((self.tmp / "home/.local/bin/hm").samefile(self.tmp / "stow/scripts/hm"))
-        self.assertRegex(calls, "^" + self.relinks() + f"plugin install {TRIAGE} --ref {OLD}\n"
-                         r"(plugin install \S+ --ref [0-9a-f]{40}\n){3}$")
+        self.assertEqual(calls, self.relinks() + self.installs(OLD))
         self.assertEqual(self.run_setup(), self.relinks())
 
     def test_app_gets_its_layout_and_herdr_nvim_once_its_window_is_open(self):
@@ -107,6 +110,13 @@ class SetupTests(unittest.TestCase):
         self.run_setup()
         self.assertEqual((self.tmp / "app-calls").read_text(), installed + layout)
 
+        update = self.cfg / "plugins/github-installations/chmarax.herdr-nvim-1/2-0/checkout"
+        update.mkdir(parents=True)
+        os.utime(update.parent, (os.stat(checkout.parent).st_mtime + 10,) * 2)
+        self.run_setup(NEW)
+        rebuilt = installed.replace(str(checkout), str(update))
+        self.assertEqual((self.tmp / "app-calls").read_text(), installed + layout + rebuilt)
+
     def test_app_gets_the_triage_mod_of_the_installed_plugin(self):
         self.run_setup()
         self.assertFalse((self.tmp / "home/.config/herdr-app/mods/triage").exists())
@@ -126,17 +136,17 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(sorted(f.name for f in installed.iterdir()), ["main.js"])
         self.assertEqual((installed / "main.js").read_text(), "two\n")
 
-    def test_triage_follows_upstream_head_and_stays_put_offline(self):
+    def test_plugins_follow_upstream_head_and_stay_put_offline(self):
         self.run_setup()
-        self.assertEqual(self.run_setup(NEW), self.relinks() + f"plugin install {TRIAGE} --ref {NEW}\n")
+        self.assertEqual(self.run_setup(NEW), self.relinks() + self.installs(NEW))
         self.assertEqual(self.run_setup(None), self.relinks())
 
     def test_disabled_plugins_stay_disabled(self):
         self.run_setup()
         self.disable("confirm-close]")
         self.disable(TRIAGE)
-        for _ in range(2):
-            self.assertEqual(self.run_setup(NEW), self.relinks("--disabled"))
+        self.assertEqual(self.run_setup(NEW), self.relinks("--disabled") + self.installs(NEW, PLUGINS[1:]))
+        self.assertEqual(self.run_setup(NEW), self.relinks("--disabled"))
 
     def test_existing_destination_is_left_alone(self):
         self.cfg.mkdir(parents=True)

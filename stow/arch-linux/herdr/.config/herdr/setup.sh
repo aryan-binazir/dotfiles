@@ -15,9 +15,11 @@ link() {
   ! [ -e "$2" ] && ! [ -L "$2" ] || die "$2 exists; not replacing"
   ln -sn "$1" "$2"
 }
+# Every plugin follows its repo's HEAD; offline, an installed one stays put.
 install() {
   has "disabled [github:$1@" && return
-  has "github:$1@$2" || MISE_TRUSTED_CONFIG_PATHS=$cfg/plugins herdr plugin install "$1" ${2:+--ref "$2"}
+  head=$(git ls-remote "https://github.com/$1" HEAD | cut -f1)
+  has "github:$1@$head" || MISE_TRUSTED_CONFIG_PATHS=$cfg/plugins herdr plugin install "$1" ${head:+--ref "$head"}
 }
 
 for p in confirm-close last-workspace; do
@@ -34,14 +36,15 @@ for f in "$app"/*.* "$app"/mods/* "$app"/layouts/*; do link "$f" "$HOME/.config/
 # Directory link: the plugin saves model-selection.json by atomic replacement.
 link "$src/plugins/config/tab-smart-rename" "$cfg/plugins/config/tab-smart-rename"
 
-install aryan-binazir/herdr-triage "$(git ls-remote https://github.com/aryan-binazir/herdr-triage HEAD | cut -f1)" # Cargo
-install jhochenbaum/herdr-hunk-diff 2a3075c66b2739be286c9e2f03501c993b7b8b05 # Node 22.12+
-install ChmaraX/herdr-nvim 2905408e1985db1a319b466ba9873f40e29f5e7a # nvim 0.10+; the app install needs this commit or later
-install iurysza/herdr-tab-smart-rename 37a4c89e0dc35d234b8381337eced577eb517f8b # Bun 1.2.23+ on the server PATH
+install aryan-binazir/herdr-triage # Cargo
+install jhochenbaum/herdr-hunk-diff # Node 22.12+
+install ChmaraX/herdr-nvim # nvim 0.10+
+install iurysza/herdr-tab-smart-rename # Bun 1.2.23+ on the server PATH
 
 # The app: the triage plugin's mod for it, a copy that follows the installed plugin.
-# Then, while its window is open, herdr-nvim's own install into Ar's layout. The
-# layout needs herdr-nvim's mods, so it is shown only once the long build is done.
+# Then, while its window is open, herdr-nvim's own install into Ar's layout, redone
+# whenever the plugin updates. The layout needs herdr-nvim's mods, so it is shown
+# only once the long build is done.
 if command -v herdr-app >/dev/null; then
   triage=$(ls -dt "$cfg"/plugins/github-installations/ar.triage-*/*/checkout/herdr-app/mods/triage 2>/dev/null | head -1)
   if [ -n "$triage" ]; then
@@ -51,13 +54,18 @@ if command -v herdr-app >/dev/null; then
   if herdr-app status >/dev/null 2>&1; then
     installed=$HOME/.config/herdr-app/mods/herdr-nvim/main.js
     build=$HOME/.cache/herdr-nvim-build
-    if ! [ -e "$installed" ]; then
-      nvim=$(ls -dt "$cfg"/plugins/github-installations/chmarax.herdr-nvim-*/*/checkout | head -1)
+    nvim=$(ls -dt "$cfg"/plugins/github-installations/chmarax.herdr-nvim-*/*/checkout | head -1)
+    current=
+    [ -e "$installed" ] && [ "$(cat "$build/app-installed" 2>/dev/null)" = "$nvim" ] && current=1
+    if [ -z "$current" ]; then
       echo "setup.sh: building herdr-nvim for the app, about 25 minutes" >&2
       cargo build --release --locked --manifest-path "$nvim/Cargo.toml" --target-dir "$build"
     fi
     herdr-app do layout.switch --name ar >/dev/null
-    [ -e "$installed" ] || "$build/release/herdr-nvim" app-install --source "$nvim" --tree nvim
+    if [ -z "$current" ]; then
+      "$build/release/herdr-nvim" app-install --source "$nvim" --tree nvim
+      echo "$nvim" >"$build/app-installed"
+    fi
   else
     echo "setup.sh: open the Herdr app and rerun to finish its setup" >&2
   fi
