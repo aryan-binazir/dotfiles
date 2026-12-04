@@ -179,9 +179,10 @@ export default class ArPicker extends View {
   normalKey(e, pickable, cx) {
     const plain = !e.modifiers.control && !e.modifiers.alt && !e.modifiers.platform;
     const key = e.keystroke;
-    // Only a fresh press completes gg or dd, never a held key repeating.
-    if (e.is_held && (key === "g" || key === "d")) return;
     const pending = this.pending;
+    // Only a fresh press completes gg or dd: the first key must come up in between,
+    // since X11 key repeats arrive without is_held.
+    if (pending && key === pending.key && !pending.released) return;
     this.pending = null;
     const sel = pickable[this.at];
     if (pending?.key === "g" && key === "g") return this.move("top", pickable);
@@ -191,7 +192,7 @@ export default class ArPicker extends View {
       this.close();
       return run("tab.close", { id: sel.ctx.id });
     }
-    if (key === "g" || key === "d") return void (this.pending = { key, tab: sel?.ctx?.id });
+    if (key === "g" || key === "d") return void (this.pending = { key, tab: sel?.ctx?.id, released: false });
     if (/^[1-9]$/.test(key)) {
       const w = spaces().find((s) => s.index === Number(key));
       const to = this.firstTabOf(pickable, w);
@@ -323,6 +324,9 @@ export default class ArPicker extends View {
         } else this.normalKey(e, pickable, cx);
         cx.stop_propagation();
         cx.notify();
+      })
+      .on_key_up((e) => {
+        if (this.pending && e.keystroke === this.pending.key) this.pending.released = true;
       })
       .child(
         h_flex().items_center().gap(8)
