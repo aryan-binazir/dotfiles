@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-if [[ ${HERDR_ENV:-} != 1 ]]; then
+if [[ ${HERDR_ENV:-} != 1 && -z ${HC_TERMINAL_ID:-} ]]; then
     echo "error: hm must run inside Herdr" >&2
     exit 1
 fi
@@ -29,6 +29,19 @@ fi
 
 selected=$(realpath -- "$selected")
 selected_name=$(basename "$selected" | tr . _)
+
+if [[ ${HERDR_ENV:-} != 1 ]]; then # the Herdr app: spaces, not workspaces
+    space_id=$(herdr-app ls | jq -r --arg dir "${selected%/}/" --arg name "$selected_name" '
+        first(.spaces[] | select(.machine == null and .name == $name and (.folder + "/" | startswith($dir))) | .id)
+    ')
+    if [[ -n $space_id ]]; then
+        herdr-app do space.select --id "$space_id" >/dev/null
+    else
+        herdr-app do space.new --folder "$selected" --name "$selected_name" >/dev/null
+    fi
+    exit 0
+fi
+
 workspace_id=$(
     { herdr pane list; herdr workspace list; } |
         jq -rs --arg dir "${selected%/}/" --arg label "$selected_name" '

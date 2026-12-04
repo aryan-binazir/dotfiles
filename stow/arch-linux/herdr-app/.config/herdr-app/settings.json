@@ -1,0 +1,22 @@
+{
+  "zoom": 1.399999976158142,
+  "sounds": {
+    "enabled": true
+  },
+  "font_ligatures": false,
+  "terminal_rtl": false,
+  "terminal_line_height": 1.0,
+  "terminal_cell_width": 1.0,
+  "terminal_scroll_speed": 1.0,
+  "minimum_contrast": 1.0,
+  "worktrees": {
+    "directory": "~/repos/.worktrees"
+  },
+  "pane_scrollbars": false,
+  "colors": {
+    "accent": "#89b4fa",
+    "working": "#7dd3fc",
+    "done": "#6ee7b7",
+    "blocked": "#fcd34d"
+  }
+}
