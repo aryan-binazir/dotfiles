@@ -300,7 +300,13 @@ python3 -m unittest discover -s tests -v
 sh -n stow/scripts/ai-spinner.sh
 python3 -c 'from pathlib import Path; p = Path("stow/scripts/tmux-agent-notify"); compile(p.read_text(), str(p), "exec")'
 git diff --check
+tmux -L cfgcheck -f /dev/null new-session -d
+tmux -L cfgcheck source-file -n stow/arch-linux/tmux/.config/tmux/tmux.conf
+tmux -L cfgcheck kill-server
 ```
+
+The `cfgcheck` lines parse the config on a private server, without running it,
+and print any syntax errors.
 
 The attention tests create private tmux servers and PTY clients. They exercise
 real detection, indicators, picker rendering, acknowledgement, notifications,

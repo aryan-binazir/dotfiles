@@ -6,7 +6,7 @@ Configuration files and scripts for my development environment, managed with GNU
 
 - `linux-framework-gnu-stow/` - Stow packages for Linux configs
 - `dotconfig/` - Legacy config directory (being migrated)
-- `gnome/`, `other/`, `tmux/` - Additional configurations
+- `gnome/`, `other/` - Additional configurations
 
 ## Installation
 
@@ -29,13 +29,13 @@ cd ~/repos/dotfiles/linux-framework-gnu-stow
 2. Backup existing configs (optional):
 ```bash
 mkdir ~/backup-configs
-cp ~/.bashrc ~/.bash_profile ~/.tmux.conf ~/backup-configs/
+cp ~/.bashrc ~/.bash_profile ~/backup-configs/
 ```
 
 3. Stow packages (choose which ones you need):
 ```bash
 # Shell configurations
-stow -t ~ bash tmux
+stow -t ~ bash
 
 # Window manager and applications  
 stow -t ~ sway waybar ghostty kanshi
@@ -44,7 +44,6 @@ stow -t ~ sway waybar ghostty kanshi
 ### Available Packages
 
 - **bash** - Shell configuration (`.bashrc`, `.bash_profile`)
-- **tmux** - Terminal multiplexer configuration
 - **sway** - Wayland window manager config
 - **waybar** - Status bar configuration
 - **ghostty** - Terminal emulator config
@@ -66,6 +65,23 @@ stow -t ~ sway waybar ghostty kanshi
 - neovim
 - tmux
 - wofi
+
+### tmux
+
+macOS and Arch share one config. On each machine, link it and the helpers its
+bindings call (keep any existing link that already points here):
+
+```sh
+mkdir -p ~/.config/tmux/scripts
+ln -s "$PWD/stow/arch-linux/tmux/.config/tmux/tmux.conf" ~/.config/tmux/tmux.conf
+for s in ai-spinner.sh tmux-agent-picker update-branches.sh window-checkout-names.sh; do
+  ln -s "$PWD/stow/scripts/$s" ~/.config/tmux/scripts/$s
+done
+ln -s "$PWD/stow/scripts/tm" ~/.local/bin/tm
+git clone https://github.com/tmux-plugins/tpm ~/.config/tmux/plugins/tpm
+```
+
+Then press `prefix I` to install plugins and `prefix q` to reload.
 
 ### tmux agent attention
 
