@@ -85,7 +85,8 @@
     "ctrl-alt-shift-right": "pane.resize:right",
     "cmd-e": "mod.open:herdr-nvim",
     "cmd-o": "herdr-nvim.pick",
-    "cmd-shift-e": "herdr-nvim.reveal"
+    "cmd-shift-e": "herdr-nvim.reveal",
+    "alt-a": "triage.focus"
   },
   "terminal": {
     "ctrl-backspace": "send:\u0017",
