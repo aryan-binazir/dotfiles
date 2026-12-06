@@ -15,7 +15,7 @@ changed in one changes in the other. The `ar` layout is a clone of `main`.
     written by an agent. `<repo>` is the main checkout's folder name, the sha is
     full, one file a sha, `comments` is `hunk session comment apply --stdin`'s. With
     `base` and a clean tree the app's `H` opens `hunk diff <base>...HEAD`.
-  - `history.jsonl`: a line a note sent by `R` or `u`: `ts`, `repo`, `target`
+  - `history.jsonl`: a line a note sent by `u` or the app's `R`: `ts`, `repo`, `target`
     (`agent` or the PR's URL), `file`, `line`, `body`.
 - `mods/ar-picker`: the prefix's `s`, a vim-keyed cut of the stock `picker`
   (`g` still opens the stock one): spaces in their own order, numbered like

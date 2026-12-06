@@ -22,6 +22,8 @@ if "list" in args:
     if os.environ.get("NO_SESSION"):
         sys.exit("no live hunk session")
     print(os.environ["NOTES"])
+if "rm" in args and os.environ.get("RM_FAILS"):
+    sys.exit("daemon gone")
 """
 GH = RECORD + """
 if args[:2] == ["pr", "view"]:
@@ -128,6 +130,20 @@ class HunkReviewTests(unittest.TestCase):
         self.assertEqual(self.removed(), ["n1", "n3"])
         self.assertEqual([h["file"] for h in self.history()], ["a.py", "c.py"])
 
+    def test_an_uploaded_note_hunk_cannot_remove_is_reported_not_dropped(self):
+        result = self.run_script("upload", "--yes", notes=[note("n1", "a.py", 1), note("n2", "a.py", 2)], RM_FAILS="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("a.py:1 but it is still in hunk", result.stderr)
+        self.assertEqual([h["line"] for h in self.history()], [1, 2])
+
+    def test_hunk_names_the_client_to_use(self):
+        other = self.repo.parent / "bin/hunk-bundled"
+        other.write_text(HUNK.format(python=sys.executable, tool="bundled"))
+        other.chmod(0o755)
+        self.save(f"{self.head}.json", {"comments": []})
+        self.assertEqual(self.run_script("reveal", HUNK=str(other)).returncode, 0)
+        self.assertEqual((len(self.calls("bundled")), self.calls("hunk")), (1, []))
+
     def test_upload_asks_first_and_only_y_posts(self):
         for answer, posted in (("n\n", False), ("", False), ("y\n", True)):
             self.calls_file.write_text("")
@@ -147,7 +163,10 @@ class HunkReviewTests(unittest.TestCase):
                                 ("no live hunk session", {"notes": one, "NO_SESSION": "1"}),
                                 ("no pull requests found", {"notes": one, "pr": False}),
                                 ("MERGED", {"notes": one, "PR_STATE": "MERGED"}),
-                                ("push", {"notes": one, "PR_HEAD": "b" * 40})):
+                                ("push", {"notes": one, "PR_HEAD": "b" * 40}),
+                                ("uncommitted", {"notes": one})):
+            if message == "uncommitted":
+                (self.repo / "a.py").write_text("moved\n")
             result = self.run_script("upload", "--yes", **kwargs)
             self.assertNotEqual(result.returncode, 0, message)
             self.assertIn(message, result.stderr)
@@ -165,7 +184,7 @@ class HunkReviewTests(unittest.TestCase):
         result = self.run_script("reveal")
         self.assertEqual(result.returncode, 0, result.stderr)
         [applied] = self.calls("hunk")
-        self.assertEqual(applied["args"], ["session", "comment", "apply", "--repo", str(self.repo), "--stdin"])
+        self.assertEqual(applied["args"], ["session", "comment", "apply", "--repo", str(self.repo), "--stdin", "--focus"])
         self.assertEqual(json.loads(applied["stdin"]), {"comments": comments})
 
     def test_a_worktree_finds_its_repos_notes(self):

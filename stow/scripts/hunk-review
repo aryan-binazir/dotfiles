@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 
+HUNK = os.environ.get("HUNK") or "hunk"
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "hunk-review")
 THREAD = """mutation($review: ID!, $path: String!, $body: String!, $line: Int!, $side: DiffSide!, $startLine: Int, $startSide: DiffSide) {
   addPullRequestReviewThread(input: {pullRequestReviewId: $review, path: $path, body: $body, line: $line, side: $side, startLine: $startLine, startSide: $startSide}) { thread { id } }
@@ -42,7 +43,7 @@ def span(note):
 
 
 def log(target, notes):
-    os.makedirs(STATE, exist_ok=True)
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
     with open(os.path.join(STATE, "history.jsonl"), "a") as history:
         for note in notes:
             history.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "repo": ROOT, "target": target,
@@ -50,7 +51,7 @@ def log(target, notes):
 
 
 def upload(flags):
-    hunk = ("hunk", "session", "comment")
+    hunk = (HUNK, "session", "comment")
     notes = json.loads(out(*hunk, "list", "--type", "user", "--repo", ROOT, "--json")).get("comments")
     if not notes:
         die("no notes to upload")
@@ -59,6 +60,8 @@ def upload(flags):
         die(f"PR #{pr['number']} is {pr['state']}")
     if pr["headRefOid"] != HEAD:
         die(f"HEAD is not PR #{pr['number']}'s head {pr['headRefOid'][:7]}; push or pull first")
+    if out("git", "status", "--porcelain", "--untracked-files=no"):
+        die("uncommitted changes move the notes' lines off the PR's; commit or stash first")
     ask = f"Upload {len(notes)} to PR #{pr['number']}?"
     if "--dry-run" in flags:
         return print(ask)
@@ -70,7 +73,7 @@ def upload(flags):
     reviews = f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}/reviews"
     review = (out("gh", "api", "--paginate", reviews, "--jq", '.[] | select(.state == "PENDING").node_id').split()
               or [out("gh", "api", "-X", "POST", reviews, "-f", f"commit_id={HEAD}", "--jq", ".node_id")])[0]
-    sent = 0
+    sent = stuck = 0
     for note in notes:
         start, end = span(note)
         fields = {"line": end, "side": "RIGHT" if note.get("newRange") else "LEFT"}
@@ -85,10 +88,12 @@ def upload(flags):
             print(f"kept {note['filePath']}:{start}: {done.stderr.strip() or 'GitHub refused it'}", file=sys.stderr)
             continue
         log(pr["url"], [note])
-        run(*hunk, "rm", "--repo", ROOT, note["noteId"])
         sent += 1
+        if run(*hunk, "rm", "--repo", ROOT, note["noteId"], check=False).returncode:
+            stuck += 1
+            print(f"uploaded {note['filePath']}:{start} but it is still in hunk; remove it there or the next upload repeats it", file=sys.stderr)
     print(f"Uploaded {sent}/{len(notes)} to your pending review: {pr['url']}")
-    sys.exit(sent < len(notes))
+    sys.exit(sent - stuck < len(notes))
 
 
 def saved():
@@ -103,7 +108,7 @@ def saved():
 
 def reveal():
     notes = saved()["comments"]
-    run("hunk", "session", "comment", "apply", "--repo", ROOT, "--stdin", stdin=json.dumps({"comments": notes}))
+    run(HUNK, "session", "comment", "apply", "--repo", ROOT, "--stdin", "--focus", stdin=json.dumps({"comments": notes}))
     print(f"Revealed {len(notes)} notes")
 
 

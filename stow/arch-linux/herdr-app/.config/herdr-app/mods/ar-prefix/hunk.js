@@ -70,7 +70,7 @@ export async function sendReview() {
   const sent = await hc(["send", agent.address, prompt(worktree, comments)]);
   if (sent.code !== 0) return notify({ title: "Could not prompt the agent; comments kept", body: sent.stderr.trim(), level: "warning" });
 
-  await tool({ on, worktree }, "log", "agent", listed.stdout).catch(() => null);
+  const logged = await tool({ on, worktree }, "log", "agent", listed.stdout).catch(() => null);
   for (const comment of comments) await hunk("rm", comment.noteId);
-  notify({ title: `Sent ${comments.length} comment${comments.length === 1 ? "" : "s"} to ${agent.program?.name ?? "the agent"}` });
+  notify({ title: `Sent ${comments.length} comment${comments.length === 1 ? "" : "s"} to ${agent.program?.name ?? "the agent"}${logged?.code === 0 ? "" : "; history not saved"}` });
 }
