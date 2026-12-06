@@ -29,7 +29,7 @@ for p in confirm-close last-workspace; do
   herdr plugin link "$cfg/plugins/$p" "$state"
 done
 link "$src/config.toml" "$cfg/config.toml"
-link "$(cd "$src/../../../../scripts" && pwd -P)/hm" "$HOME/.local/bin/hm"
+for s in hm hunk-review; do link "$(cd "$src/../../../../scripts" && pwd -P)/$s" "$HOME/.local/bin/$s"; done
 app=$(cd "$src/../../../herdr-app/.config/herdr-app" && pwd -P)
 mkdir -p "$HOME/.config/herdr-app/mods" "$HOME/.config/herdr-app/layouts"
 for f in "$app"/*.* "$app"/mods/* "$app"/layouts/*; do link "$f" "$HOME/.config/herdr-app/${f#"$app"/}"; done

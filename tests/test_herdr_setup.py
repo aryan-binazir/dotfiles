@@ -88,7 +88,8 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(os.readlink(self.cfg / name), str(self.tmp / HERDR / name))
         for name in ("AGENTS.local.md", "keys.json", "settings.json", "mods/ar-prefix", "mods/ar-picker", "layouts/ar.json"):
             self.assertEqual(os.readlink(self.tmp / "home/.config/herdr-app" / name), str(self.tmp / APP / name))
-        self.assertTrue((self.tmp / "home/.local/bin/hm").samefile(self.tmp / "stow/scripts/hm"))
+        for name in ("hm", "hunk-review"):
+            self.assertTrue((self.tmp / "home/.local/bin" / name).samefile(self.tmp / "stow/scripts" / name))
         self.assertEqual(calls, self.relinks() + self.installs(OLD))
         self.assertEqual(self.run_setup(), self.relinks())
 

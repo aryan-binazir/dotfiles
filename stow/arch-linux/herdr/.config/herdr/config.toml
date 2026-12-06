@@ -113,6 +113,23 @@ type = "plugin_action"
 command = "jhochenbaum.hunkdiff.send-review"
 description = "send hunk review to agent"
 
+# HUNK: the hunk plugin's own client, which its sessions answer to.
+[[keys.command]]
+key = "prefix+u"
+type = "popup"
+command = "HUNK=$(ls -dt ~/.config/herdr/plugins/github-installations/jhochenbaum.hunkdiff-*/*/checkout/node_modules/.bin/hunk | head -1) hunk-review upload; read -r _"
+description = "add hunk notes to my pending PR review"
+width = "80%"
+height = "50%"
+
+[[keys.command]]
+key = "prefix+v"
+type = "popup"
+command = "HUNK=$(ls -dt ~/.config/herdr/plugins/github-installations/jhochenbaum.hunkdiff-*/*/checkout/node_modules/.bin/hunk | head -1) hunk-review reveal; read -r _"
+description = "reveal saved agent notes in hunk"
+width = "80%"
+height = "50%"
+
 [ui]
 accent = "blue"
 pane_gaps = false

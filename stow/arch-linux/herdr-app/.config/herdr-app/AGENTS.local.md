@@ -6,6 +6,17 @@ changed in one changes in the other. The `ar` layout is a clone of `main`.
 - `keys.json`: direct keys.
 - `mods/ar-prefix`: prefix (`ctrl-b`) keys, resize mode, the close prompt, copy
   mode (`copy.js`) and the TUI hunk plugin's review keys (`hunk.js`).
+- Hunk keys, here and in the TUI: `H` review, `R` send my notes to the tab's agent,
+  `u` add them to my pending review of the branch's PR after a `y` (never submitted;
+  a note stays in hunk unless hunk's diff of its file is the PR's and GitHub takes it), `v` reveal the
+  agent notes saved for HEAD. `u`, `v` and the files are dotfiles'
+  `stow/scripts/hunk-review`, under `${XDG_STATE_HOME:-~/.local/state}/hunk-review/`:
+  - `<repo>/[<pr>-|any-]<HEAD sha>.json`: `{"base"?: "<ref>", "comments": [...]}`,
+    written by an agent. `<repo>` is the main checkout's folder name, the sha is
+    full, one file a sha, `comments` is `hunk session comment apply --stdin`'s. With
+    `base` and a clean tree the app's `H` opens `hunk diff <base>...HEAD`.
+  - `history.jsonl`: a line a note sent by `u` or the app's `R`: `ts`, `repo`, `target`
+    (`agent` or the PR's URL), `file`, `line`, `body`.
 - `mods/ar-picker`: the prefix's `s`, a vim-keyed cut of the stock `picker`
   (`g` still opens the stock one): spaces in their own order, numbered like
   `alt-1..9`; `j`/`k`, `J`/`K` space, `1`-`9`, `gg`/`G`, `enter`, `/` filter,
