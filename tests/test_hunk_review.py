@@ -80,7 +80,7 @@ class HunkReviewTests(unittest.TestCase):
         env = dict(self.env, NOTES=json.dumps({"comments": list(notes)}), **env)
         # By default hunk shows the PR's own diff of every file with a note.
         paths = sorted({n["filePath"] for n in notes})
-        patch = "@@ -1,2 +1,2 @@\n same\n-old\n+new  \n"
+        patch = "@@ -1,3 +1,3 @@\n same\n middle\n-old\n+new  \n"
         stale = env.pop("STALE", {})
         env["DIFF"] = 'diff --git "a/q\\303\\251" "b/q\\303\\251"\n--- "a/q\\303\\251"\n+++ "b/q\\303\\251"\n' + patch + "".join(
             f"diff --git a/{p} b/{p}\nindex 1..2 100644\n--- a/{p}\t\n+++ b/{p}\t\n{patch}" for p in paths)
@@ -143,11 +143,13 @@ class HunkReviewTests(unittest.TestCase):
         self.assertEqual([h["file"] for h in self.history()], ["a.py", "c.py"])
 
     def test_a_note_on_a_file_hunk_shows_differently_from_the_pr_stays_in_hunk(self):
-        notes = [note("n1", "a.py", 2), note("n2", "b.py", 2), note("n3", "c.py", 1), note("n4", "d.py", 2)]
-        stale = {"b.py": ("+new", "+newer"), "c.py": (" same", " other"), "d.py": ("new  ", "new")}
+        notes = [note("n1", "a.py", 2), note("n2", "b.py", 2), note("n3", "c.py", 1), note("n4", "d.py", 2),
+                 {"noteId": "n5", "filePath": "e.py", "newRange": [1, 3], "body": "all of it"}]
+        stale = {"b.py": ("+new", "+newer"), "c.py": (" same", " other"), "d.py": ("new  ", "new"),
+                 "e.py": (" middle", " muddle")}
         result = self.run_script("upload", "--yes", notes=notes, STALE=stale)
         self.assertEqual(result.returncode, 1)
-        for path in ("b.py:2", "c.py:1", "d.py:2"):
+        for path in ("b.py:2", "c.py:1", "d.py:2", "e.py:1"):
             self.assertIn(f"kept {path}: hunk's diff of this file is not the PR's", result.stderr)
         self.assertEqual((self.removed(), [h["file"] for h in self.history()]), (["n1"], ["a.py"]))
 
