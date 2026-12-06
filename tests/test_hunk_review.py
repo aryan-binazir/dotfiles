@@ -18,7 +18,9 @@ with open(os.environ["CALLS"], "a") as calls:
     calls.write(json.dumps({{"tool": "{tool}", "args": args, "stdin": stdin}}) + "\\n")
 """
 HUNK = RECORD + """
-if "list" in args:
+if "review" in args:
+    print(os.environ["REVIEW"])
+elif "list" in args:
     if os.environ.get("NO_SESSION"):
         sys.exit("no live hunk session")
     print(os.environ["NOTES"])
@@ -30,6 +32,8 @@ if args[:2] == ["pr", "view"]:
     if not os.environ.get("PR"):
         sys.exit('no pull requests found for branch "topic"')
     print(os.environ["PR"])
+elif args[:2] == ["pr", "diff"]:
+    print(os.environ["DIFF"])
 elif args[1] == "graphql":
     path = next(a for a in args if a.startswith("path="))[5:]
     if path in os.environ.get("OUTSIDE", "").split():
@@ -74,6 +78,13 @@ class HunkReviewTests(unittest.TestCase):
 
     def run_script(self, *args, notes=(), stdin="", pr=True, **env):
         env = dict(self.env, NOTES=json.dumps({"comments": list(notes)}), **env)
+        # By default hunk shows the PR's own diff of every file with a note.
+        paths = sorted({n["filePath"] for n in notes})
+        patch = "@@ -1,2 +1,2 @@\n same\n-old\n+new\n"
+        stale = env.pop("STALE", "")
+        env["DIFF"] = "".join(f"diff --git a/{p} b/{p}\nindex 1..2 100644\n--- a/{p}\n+++ b/{p}\n{patch}" for p in paths)
+        env["REVIEW"] = json.dumps({"review": {"files": [
+            {"path": p, "patch": patch.replace("+new", "+newer") if p in stale else patch} for p in paths]}})
         if pr:
             env["PR"] = json.dumps({"number": 7, "url": "https://github.com/o/r/pull/7",
                                     "headRefOid": env.pop("PR_HEAD", self.head), "state": env.pop("PR_STATE", "OPEN")})
@@ -130,11 +141,25 @@ class HunkReviewTests(unittest.TestCase):
         self.assertEqual(self.removed(), ["n1", "n3"])
         self.assertEqual([h["file"] for h in self.history()], ["a.py", "c.py"])
 
+    def test_a_note_on_a_file_hunk_shows_differently_from_the_pr_stays_in_hunk(self):
+        result = self.run_script("upload", "--yes", notes=[note("n1", "a.py", 2), note("n2", "b.py", 2)], STALE="b.py")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("kept b.py:2: hunk's diff of this file is not the PR's", result.stderr)
+        self.assertEqual((self.removed(), [h["file"] for h in self.history()]), (["n1"], ["a.py"]))
+
     def test_an_uploaded_note_hunk_cannot_remove_is_reported_not_dropped(self):
         result = self.run_script("upload", "--yes", notes=[note("n1", "a.py", 1), note("n2", "a.py", 2)], RM_FAILS="1")
         self.assertEqual(result.returncode, 1)
         self.assertIn("a.py:1 but it is still in hunk", result.stderr)
         self.assertEqual([h["line"] for h in self.history()], [1, 2])
+
+    def test_an_uploaded_note_history_cannot_record_stays_in_hunk_and_the_rest_go_on(self):
+        self.state.parent.mkdir()
+        self.state.write_text("in the way")
+        result = self.run_script("upload", "--yes", notes=[note("n1", "a.py", 1), note("n2", "a.py", 2)])
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count("but it is still in hunk"), 2)
+        self.assertEqual(self.removed(), [])
 
     def test_hunk_names_the_client_to_use(self):
         other = self.repo.parent / "bin/hunk-bundled"
@@ -157,16 +182,12 @@ class HunkReviewTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (0, "Upload 2 to PR #7?\n"))
         self.assertEqual([call["args"][:2] for call in self.calls("gh")], [["pr", "view"]])
 
-    def test_upload_refuses_without_notes_a_session_an_open_pr_or_the_pr_head(self):
+    def test_upload_refuses_without_notes_a_session_or_an_open_pr(self):
         one = [note("n1", "a.py", 1)]
         for message, kwargs in (("no notes", {}),
                                 ("no live hunk session", {"notes": one, "NO_SESSION": "1"}),
                                 ("no pull requests found", {"notes": one, "pr": False}),
-                                ("MERGED", {"notes": one, "PR_STATE": "MERGED"}),
-                                ("push", {"notes": one, "PR_HEAD": "b" * 40}),
-                                ("uncommitted", {"notes": one})):
-            if message == "uncommitted":
-                (self.repo / "a.py").write_text("moved\n")
+                                ("MERGED", {"notes": one, "PR_STATE": "MERGED"})):
             result = self.run_script("upload", "--yes", **kwargs)
             self.assertNotEqual(result.returncode, 0, message)
             self.assertIn(message, result.stderr)

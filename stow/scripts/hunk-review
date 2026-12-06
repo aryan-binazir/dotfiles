@@ -12,6 +12,7 @@ Files: herdr-app's AGENTS.local.md.
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -44,10 +45,28 @@ def span(note):
 
 def log(target, notes):
     os.makedirs(STATE, mode=0o700, exist_ok=True)
-    with open(os.path.join(STATE, "history.jsonl"), "a") as history:
+    with open(os.path.join(STATE, "history.jsonl"), "a", opener=lambda path, flags: os.open(path, flags, 0o600)) as history:
         for note in notes:
             history.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "repo": ROOT, "target": target,
                                       "file": note["filePath"], "line": span(note)[0], "body": note["body"]}) + "\n")
+
+
+def changes(diff, path=None):
+    """A unified diff's changed rows by file: {path: {(side, line, text)}}."""
+    files, old = {}, None
+    for row in diff.split("\n"):
+        if row.startswith("diff --git "):
+            old = None
+        elif row.startswith("@@"):
+            old, new = map(int, re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", row).groups())
+        elif old is None:
+            if row.startswith(("--- a/", "+++ b/")):
+                name = row[6:]
+        elif row[:1] != "\\":
+            if row[:1] in ("-", "+"):
+                files.setdefault(path or name, set()).add(("LEFT", old, row[1:]) if row[0] == "-" else ("RIGHT", new, row[1:]))
+            old, new = old + (row[:1] != "+"), new + (row[:1] != "-")
+    return files
 
 
 def upload(flags):
@@ -58,10 +77,6 @@ def upload(flags):
     pr = json.loads(out("gh", "pr", "view", "--json", "number,url,headRefOid,state"))
     if pr["state"] != "OPEN":
         die(f"PR #{pr['number']} is {pr['state']}")
-    if pr["headRefOid"] != HEAD:
-        die(f"HEAD is not PR #{pr['number']}'s head {pr['headRefOid'][:7]}; push or pull first")
-    if out("git", "status", "--porcelain", "--untracked-files=no"):
-        die("uncommitted changes move the notes' lines off the PR's; commit or stash first")
     ask = f"Upload {len(notes)} to PR #{pr['number']}?"
     if "--dry-run" in flags:
         return print(ask)
@@ -72,13 +87,20 @@ def upload(flags):
     # No `event`: the review stays pending. GitHub allows one a person, so reuse it.
     reviews = f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}/reviews"
     review = (out("gh", "api", "--paginate", reviews, "--jq", '.[] | select(.state == "PENDING").node_id').split()
-              or [out("gh", "api", "-X", "POST", reviews, "-f", f"commit_id={HEAD}", "--jq", ".node_id")])[0]
+              or [out("gh", "api", "-X", "POST", reviews, "-f", f"commit_id={pr['headRefOid']}", "--jq", ".node_id")])[0]
+    # A note's line means the same on GitHub only where hunk shows the PR's own diff of its file.
+    shown, real = {}, changes(out("gh", "pr", "diff", str(pr["number"])))
+    for file in json.loads(out(HUNK, "session", "review", "--repo", ROOT, "--include-patch", "--json"))["review"]["files"]:
+        shown.update(changes(file.get("patch") or "", file["path"]))
     sent = stuck = 0
     for note in notes:
         start, end = span(note)
         fields = {"line": end, "side": "RIGHT" if note.get("newRange") else "LEFT"}
         if start != end:
             fields.update(startLine=start, startSide=fields["side"])
+        if shown.get(note["filePath"]) != real.get(note["filePath"]):
+            print(f"kept {note['filePath']}:{start}: hunk's diff of this file is not the PR's; reload hunk on the PR's diff", file=sys.stderr)
+            continue
         # GitHub judges each note, so one outside the PR's diff fails alone and stays in hunk.
         done = run("gh", "api", "graphql", "-f", f"query={THREAD}", "-f", f"review={review}",
                            "-f", f"path={note['filePath']}", "-f", f"body={note['body']}",
@@ -87,11 +109,13 @@ def upload(flags):
         if done.returncode or not done.stdout.strip():
             print(f"kept {note['filePath']}:{start}: {done.stderr.strip() or 'GitHub refused it'}", file=sys.stderr)
             continue
-        log(pr["url"], [note])
         sent += 1
-        if run(*hunk, "rm", "--repo", ROOT, note["noteId"], check=False).returncode:
+        try:
+            log(pr["url"], [note])
+            subprocess.run([*hunk, "rm", "--repo", ROOT, note["noteId"]], check=True, capture_output=True)
+        except (OSError, subprocess.CalledProcessError) as error:
             stuck += 1
-            print(f"uploaded {note['filePath']}:{start} but it is still in hunk; remove it there or the next upload repeats it", file=sys.stderr)
+            print(f"uploaded {note['filePath']}:{start} but it is still in hunk ({error}); remove it there or the next upload repeats it", file=sys.stderr)
     print(f"Uploaded {sent}/{len(notes)} to your pending review: {pr['url']}")
     sys.exit(sent - stuck < len(notes))
 

@@ -8,7 +8,7 @@ changed in one changes in the other. The `ar` layout is a clone of `main`.
   mode (`copy.js`) and the TUI hunk plugin's review keys (`hunk.js`).
 - Hunk keys, here and in the TUI: `H` review, `R` send my notes to the tab's agent,
   `u` add them to my pending review of the branch's PR after a `y` (never submitted;
-  HEAD must be the PR's head; notes GitHub refuses stay in hunk), `v` reveal the
+  a note stays in hunk unless hunk's diff of its file is the PR's and GitHub takes it), `v` reveal the
   agent notes saved for HEAD. `u`, `v` and the files are dotfiles'
   `stow/scripts/hunk-review`, under `${XDG_STATE_HOME:-~/.local/state}/hunk-review/`:
   - `<repo>/[<pr>-|any-]<HEAD sha>.json`: `{"base"?: "<ref>", "comments": [...]}`,
