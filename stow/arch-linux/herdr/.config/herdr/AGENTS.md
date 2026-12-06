@@ -16,8 +16,11 @@ unpinned. Avoid Shift+digit/punctuation keys. macOS is unverified.
 - Smart Rename: connect `openai-codex` via `pi` then `/login` per machine. Keep
   credentials, logs and runtime state out of the checkout. Preserve manual names;
   avoid `rename-all` and resets.
-- Agent integrations: `herdr integration status`, then `herdr integration install
-  <agent>` for any not current. Never vendor or edit the installed Pi extension;
+- Agent integrations: after `setup.sh`, `herdr integration status` must read
+  `current` for every agent installed here; `herdr integration install <agent>`
+  fixes `outdated` and `not installed` alike. `ar.triage` reopens a thread from the
+  session its integration reports: without it, settle asks to close for good.
+  Never vendor or edit the installed Pi extension;
   if Pi settings exclude `herdr-agent-state.ts`, remove only that exclusion, then
   `/reload` Pi.
 
