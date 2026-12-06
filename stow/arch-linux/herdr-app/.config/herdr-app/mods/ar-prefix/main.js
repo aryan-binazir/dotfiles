@@ -126,7 +126,7 @@ export default class Prefix extends View {
     cx.spawn(async (cx) => {
       const ask = await action().catch((error) => notify({ title: "hunk failed", body: String(error), level: "warning" }));
       if (!ask?.yes) return this.close();
-      this.ask = ask;
+      this.ask = { label: ask.label, yes: (cx) => this.work(ask.yes, cx) };
       this.enter("confirm", cx);
     });
   }
@@ -140,7 +140,7 @@ export default class Prefix extends View {
       else this.close();
     } else if (this.mode === "busy") {
     } else if (this.mode === "confirm") {
-      if (e.key === "y") this.work(this.ask.yes, cx);
+      if (e.key === "y") this.ask.yes(cx);
       else this.close();
     } else if (this.mode === "resize") {
       if (direction) run("pane.resize", { direction });
@@ -151,7 +151,7 @@ export default class Prefix extends View {
       this.copy = new CopyMode(terminal);
       this.enter("copy", cx);
     } else if (e.keystroke === "x") {
-      this.ask = { label: "Kill? (y/n)", yes: async () => run("pane.close") };
+      this.ask = { label: "Kill? (y/n)", yes: () => (this.close(), run("pane.close")) };
       this.enter("confirm", cx);
     } else if (e.keystroke === "r") {
       this.enter("resize", cx);
