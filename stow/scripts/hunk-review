@@ -51,8 +51,7 @@ def log(target, notes):
                                       "file": note["filePath"], "line": span(note)[0], "body": note["body"]}) + "\n")
 
 
-def rows(diff, path=None):
-    """A unified diff's rows by file: {path: {(side, line): row}}. A path Git quotes has no name here."""
+def rows_by_file(diff, path=None):
     files, old, name = {}, None, None
     for row in diff.rstrip("\n").split("\n"):
         if row.startswith("diff --git "):
@@ -96,21 +95,19 @@ def upload(flags):
     reviews = f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}/reviews"
     review = (out("gh", "api", "--paginate", reviews, "--jq", '.[] | select(.state == "PENDING").node_id').split()
               or [out("gh", "api", "-X", "POST", reviews, "-f", f"commit_id={pr['headRefOid']}", "--jq", ".node_id")])[0]
-    # A note's line means the same on GitHub only where hunk shows the PR's own diff of its file.
-    shown, real = {}, rows(run("gh", "pr", "diff", str(pr["number"])).stdout)
+    in_hunk, in_pr = {}, rows_by_file(run("gh", "pr", "diff", str(pr["number"])).stdout)
     for file in json.loads(out(HUNK, "session", "review", "--repo", ROOT, "--include-patch", "--json"))["review"]["files"]:
-        shown.update(rows(file.get("patch") or "", file["path"]))
+        in_hunk.update(rows_by_file(file.get("patch") or "", file["path"]))
     sent = stuck = 0
     for note in notes:
         start, end = span(note)
         fields = {"line": end, "side": "RIGHT" if note.get("newRange") else "LEFT"}
         if start != end:
             fields.update(startLine=start, startSide=fields["side"])
-        mine, theirs = shown.get(note["filePath"], {}), real.get(note["filePath"], {})
+        mine, theirs = in_hunk.get(note["filePath"], {}), in_pr.get(note["filePath"], {})
         if changed(mine) != changed(theirs) or any(mine.get(at) != theirs.get(at) for at in ((fields["side"], line) for line in range(start or 0, (end or 0) + 1))):
             print(f"kept {note['filePath']}:{start}: hunk's diff of this file is not the PR's; write it again on the PR's diff, where a reload would leave it on this line number", file=sys.stderr)
             continue
-        # GitHub judges each note, so one outside the PR's diff fails alone and stays in hunk.
         done = run("gh", "api", "graphql", "-f", f"query={THREAD}", "-f", f"review={review}",
                            "-f", f"path={note['filePath']}", "-f", f"body={note['body']}",
                            *(arg for field in fields.items() for arg in ("-F", "%s=%s" % field)),
@@ -130,7 +127,6 @@ def upload(flags):
 
 
 def saved():
-    # The repo's name, not a worktree's: the folder that holds the shared .git.
     folder = os.path.join(STATE, os.path.basename(os.path.dirname(os.path.realpath(out("git", "rev-parse", "--git-common-dir")))))
     found = glob.glob(os.path.join(glob.escape(folder), f"*{HEAD}.json"))
     if len(found) != 1:

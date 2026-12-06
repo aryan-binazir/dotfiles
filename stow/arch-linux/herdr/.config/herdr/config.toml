@@ -113,8 +113,7 @@ type = "plugin_action"
 command = "jhochenbaum.hunkdiff.send-review"
 description = "send hunk review to agent"
 
-# HUNK: the hunk plugin's own client, which its sessions answer to. Enter closes
-# these: the result stays readable
+# HUNK: the hunk plugin's own client, which its sessions answer to.
 [[keys.command]]
 key = "prefix+u"
 type = "popup"

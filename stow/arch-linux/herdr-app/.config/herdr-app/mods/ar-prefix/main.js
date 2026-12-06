@@ -119,8 +119,7 @@ export default class Prefix extends View {
     cx.notify();
   }
 
-  // Async work starts first: closing ends this copy's pending work. It may resolve
-  // with a question ({ label, yes }) to ask before more work.
+  // Async work starts first: closing ends this copy's pending work.
   work(action, cx) {
     this.enter("busy", cx);
     cx.spawn(async (cx) => {

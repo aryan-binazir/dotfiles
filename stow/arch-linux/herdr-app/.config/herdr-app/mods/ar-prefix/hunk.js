@@ -1,7 +1,6 @@
 // The TUI's hunk plugin keys (jhochenbaum.hunkdiff), without its bookkeeping: review opens
 // `hunk diff` beside the focused pane; sendReview sends hunk's inline comments to this
-// tab's agent, then clears them from hunk so they go out once. upload and reveal are
-// dotfiles' `hunk-review`, which also keeps the history of sent comments.
+// tab's agent, then clears them from hunk so they go out once.
 
 import { run, exec, hc, focused, panes, agents, spaces, notify } from "herdr";
 
@@ -14,7 +13,6 @@ async function place() {
   const top = here?.cwd ? await exec("git", ["rev-parse", "--show-toplevel"], { cwd: here.cwd, on }) : null;
   return { here, on, worktree: top?.code === 0 ? top.stdout.trim() : null };
 }
-// Many comments take GitHub a while.
 const tool = ({ on, worktree }, ...args) => exec("hunk-review", args, { cwd: worktree, on, timeout: 300000 });
 const outside = (here) => notify({ title: "hunk: not in a Git repository", body: here?.cwd ?? "", level: "warning" });
 
@@ -23,15 +21,13 @@ export async function review() {
   if (open) return run("pane.focus", { pane: open.pane });
   const at = await place();
   if (!at.worktree) return outside(at.here);
-  // On a clean tree, the base the agent notes saved for HEAD were made against.
-  const base = (await tool(at, "base").catch(() => null))?.stdout.trim();
-  run("pane.split", { direction: "right", argv: base ? ["hunk", "diff", `${base}...HEAD`] : ["hunk", "diff"] });
+  const notesBase = (await tool(at, "base").catch(() => null))?.stdout.trim();
+  run("pane.split", { direction: "right", argv: notesBase ? ["hunk", "diff", `${notesBase}...HEAD`] : ["hunk", "diff"] });
 }
 
 const report = (done) => notify(done.code === 0 ? { title: done.stdout.trim() }
   : { title: "hunk-review", body: (done.stderr + done.stdout).trim(), level: "warning" });
 
-// Resolves with the question to ask before anything is posted.
 export async function upload() {
   const at = await place();
   if (!at.worktree) return outside(at.here);

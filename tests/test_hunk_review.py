@@ -9,7 +9,6 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "stow/scripts/hunk-review"
 SHA = "a" * 40
-# Each stub records its argv and stdin, then answers from the environment.
 RECORD = """#!{python}
 import json, os, sys
 args = sys.argv[1:]
@@ -78,7 +77,6 @@ class HunkReviewTests(unittest.TestCase):
 
     def run_script(self, *args, notes=(), stdin="", pr=True, **env):
         env = dict(self.env, NOTES=json.dumps({"comments": list(notes)}), **env)
-        # By default hunk shows the PR's own diff of every file with a note.
         paths = sorted({n["filePath"] for n in notes})
         patch = "@@ -1,3 +1,3 @@\n same\n middle\n-old\n+new  \n"
         stale = env.pop("STALE", {})
