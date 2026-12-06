@@ -80,11 +80,12 @@ class HunkReviewTests(unittest.TestCase):
         env = dict(self.env, NOTES=json.dumps({"comments": list(notes)}), **env)
         # By default hunk shows the PR's own diff of every file with a note.
         paths = sorted({n["filePath"] for n in notes})
-        patch = "@@ -1,2 +1,2 @@\n same\n-old\n+new\n"
-        stale = env.pop("STALE", "")
-        env["DIFF"] = "".join(f"diff --git a/{p} b/{p}\nindex 1..2 100644\n--- a/{p}\n+++ b/{p}\n{patch}" for p in paths)
+        patch = "@@ -1,2 +1,2 @@\n same\n-old\n+new  \n"
+        stale = env.pop("STALE", {})
+        env["DIFF"] = 'diff --git "a/q\\303\\251" "b/q\\303\\251"\n--- "a/q\\303\\251"\n+++ "b/q\\303\\251"\n' + patch + "".join(
+            f"diff --git a/{p} b/{p}\nindex 1..2 100644\n--- a/{p}\t\n+++ b/{p}\t\n{patch}" for p in paths)
         env["REVIEW"] = json.dumps({"review": {"files": [
-            {"path": p, "patch": patch.replace("+new", "+newer") if p in stale else patch} for p in paths]}})
+            {"path": p, "patch": patch.replace(*stale[p]) if p in stale else patch} for p in paths]}})
         if pr:
             env["PR"] = json.dumps({"number": 7, "url": "https://github.com/o/r/pull/7",
                                     "headRefOid": env.pop("PR_HEAD", self.head), "state": env.pop("PR_STATE", "OPEN")})
@@ -142,9 +143,12 @@ class HunkReviewTests(unittest.TestCase):
         self.assertEqual([h["file"] for h in self.history()], ["a.py", "c.py"])
 
     def test_a_note_on_a_file_hunk_shows_differently_from_the_pr_stays_in_hunk(self):
-        result = self.run_script("upload", "--yes", notes=[note("n1", "a.py", 2), note("n2", "b.py", 2)], STALE="b.py")
+        notes = [note("n1", "a.py", 2), note("n2", "b.py", 2), note("n3", "c.py", 1), note("n4", "d.py", 2)]
+        stale = {"b.py": ("+new", "+newer"), "c.py": (" same", " other"), "d.py": ("new  ", "new")}
+        result = self.run_script("upload", "--yes", notes=notes, STALE=stale)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("kept b.py:2: hunk's diff of this file is not the PR's", result.stderr)
+        for path in ("b.py:2", "c.py:1", "d.py:2"):
+            self.assertIn(f"kept {path}: hunk's diff of this file is not the PR's", result.stderr)
         self.assertEqual((self.removed(), [h["file"] for h in self.history()]), (["n1"], ["a.py"]))
 
     def test_an_uploaded_note_hunk_cannot_remove_is_reported_not_dropped(self):

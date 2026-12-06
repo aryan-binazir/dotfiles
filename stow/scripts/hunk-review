@@ -51,22 +51,30 @@ def log(target, notes):
                                       "file": note["filePath"], "line": span(note)[0], "body": note["body"]}) + "\n")
 
 
-def changes(diff, path=None):
-    """A unified diff's changed rows by file: {path: {(side, line, text)}}."""
-    files, old = {}, None
-    for row in diff.split("\n"):
+def rows(diff, path=None):
+    """A unified diff's rows by file: {path: {(side, line): row}}. A path Git quotes has no name here."""
+    files, old, name = {}, None, None
+    for row in diff.rstrip("\n").split("\n"):
         if row.startswith("diff --git "):
-            old = None
+            old, name = None, None
         elif row.startswith("@@"):
             old, new = map(int, re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", row).groups())
         elif old is None:
             if row.startswith(("--- a/", "+++ b/")):
-                name = row[6:]
+                name = row[6:].rstrip("\t")
         elif row[:1] != "\\":
-            if row[:1] in ("-", "+"):
-                files.setdefault(path or name, set()).add(("LEFT", old, row[1:]) if row[0] == "-" else ("RIGHT", new, row[1:]))
-            old, new = old + (row[:1] != "+"), new + (row[:1] != "-")
+            file = files.setdefault(path or name, {})
+            if row[:1] != "+":
+                file["LEFT", old] = row
+                old += 1
+            if row[:1] != "-":
+                file["RIGHT", new] = row
+                new += 1
     return files
+
+
+def changed(file):
+    return {at: row for at, row in file.items() if row[:1] in ("-", "+")}
 
 
 def upload(flags):
@@ -89,16 +97,17 @@ def upload(flags):
     review = (out("gh", "api", "--paginate", reviews, "--jq", '.[] | select(.state == "PENDING").node_id').split()
               or [out("gh", "api", "-X", "POST", reviews, "-f", f"commit_id={pr['headRefOid']}", "--jq", ".node_id")])[0]
     # A note's line means the same on GitHub only where hunk shows the PR's own diff of its file.
-    shown, real = {}, changes(out("gh", "pr", "diff", str(pr["number"])))
+    shown, real = {}, rows(run("gh", "pr", "diff", str(pr["number"])).stdout)
     for file in json.loads(out(HUNK, "session", "review", "--repo", ROOT, "--include-patch", "--json"))["review"]["files"]:
-        shown.update(changes(file.get("patch") or "", file["path"]))
+        shown.update(rows(file.get("patch") or "", file["path"]))
     sent = stuck = 0
     for note in notes:
         start, end = span(note)
         fields = {"line": end, "side": "RIGHT" if note.get("newRange") else "LEFT"}
         if start != end:
             fields.update(startLine=start, startSide=fields["side"])
-        if shown.get(note["filePath"]) != real.get(note["filePath"]):
+        mine, theirs = shown.get(note["filePath"], {}), real.get(note["filePath"], {})
+        if changed(mine) != changed(theirs) or any(mine.get(at) != theirs.get(at) for at in ((fields["side"], start), (fields["side"], end))):
             print(f"kept {note['filePath']}:{start}: hunk's diff of this file is not the PR's; reload hunk on the PR's diff", file=sys.stderr)
             continue
         # GitHub judges each note, so one outside the PR's diff fails alone and stays in hunk.
