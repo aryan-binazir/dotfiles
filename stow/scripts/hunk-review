@@ -108,7 +108,7 @@ def upload(flags):
             fields.update(startLine=start, startSide=fields["side"])
         mine, theirs = shown.get(note["filePath"], {}), real.get(note["filePath"], {})
         if changed(mine) != changed(theirs) or any(mine.get(at) != theirs.get(at) for at in ((fields["side"], line) for line in range(start or 0, (end or 0) + 1))):
-            print(f"kept {note['filePath']}:{start}: hunk's diff of this file is not the PR's; reload hunk on the PR's diff", file=sys.stderr)
+            print(f"kept {note['filePath']}:{start}: hunk's diff of this file is not the PR's; write it again on the PR's diff, where a reload would leave it on this line number", file=sys.stderr)
             continue
         # GitHub judges each note, so one outside the PR's diff fails alone and stays in hunk.
         done = run("gh", "api", "graphql", "-f", f"query={THREAD}", "-f", f"review={review}",
