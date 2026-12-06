@@ -113,6 +113,23 @@ type = "plugin_action"
 command = "jhochenbaum.hunkdiff.send-review"
 description = "send hunk review to agent"
 
+# Enter closes these: the result stays readable
+[[keys.command]]
+key = "prefix+u"
+type = "popup"
+command = "hunk-review upload; read -r _"
+description = "add hunk notes to my pending PR review"
+width = "80%"
+height = "50%"
+
+[[keys.command]]
+key = "prefix+v"
+type = "popup"
+command = "hunk-review reveal; read -r _"
+description = "reveal saved agent notes in hunk"
+width = "80%"
+height = "50%"
+
 [ui]
 accent = "blue"
 pane_gaps = false

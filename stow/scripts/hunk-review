@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Hunk review notes, from inside the repo under review.
+
+upload [--yes|--dry-run]  add your notes to your pending review of this branch's
+                          PR; GitHub keeps it private until you submit it there
+reveal                    show the agent notes saved for HEAD
+base                      the base those notes name, on a clean tree
+log TARGET JSON           record `hunk session comment list --json` notes as sent
+
+Files: herdr-app's AGENTS.local.md.
+"""
+import glob
+import json
+import os
+import subprocess
+import sys
+import time
+
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "hunk-review")
+THREAD = """mutation($review: ID!, $path: String!, $body: String!, $line: Int!, $side: DiffSide!, $startLine: Int, $startSide: DiffSide) {
+  addPullRequestReviewThread(input: {pullRequestReviewId: $review, path: $path, body: $body, line: $line, side: $side, startLine: $startLine, startSide: $startSide}) { thread { id } }
+}"""
+
+
+def die(message):
+    sys.exit(f"hunk-review: {message}")
+
+
+def run(*argv, stdin=None, check=True):
+    done = subprocess.run(argv, input=stdin, capture_output=True, text=True)
+    if check and done.returncode:
+        die(done.stderr.strip() or f"{argv[0]} failed")
+    return done
+
+
+def out(*argv):
+    return run(*argv).stdout.strip()
+
+
+def span(note):
+    return note.get("newRange") or note.get("oldRange") or [None, None]
+
+
+def log(target, notes):
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, "history.jsonl"), "a") as history:
+        for note in notes:
+            history.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "repo": ROOT, "target": target,
+                                      "file": note["filePath"], "line": span(note)[0], "body": note["body"]}) + "\n")
+
+
+def upload(flags):
+    hunk = ("hunk", "session", "comment")
+    notes = json.loads(out(*hunk, "list", "--type", "user", "--repo", ROOT, "--json")).get("comments")
+    if not notes:
+        die("no notes to upload")
+    pr = json.loads(out("gh", "pr", "view", "--json", "number,url,headRefOid,state"))
+    if pr["state"] != "OPEN":
+        die(f"PR #{pr['number']} is {pr['state']}")
+    if pr["headRefOid"] != HEAD:
+        die(f"HEAD is not PR #{pr['number']}'s head {pr['headRefOid'][:7]}; push or pull first")
+    ask = f"Upload {len(notes)} to PR #{pr['number']}?"
+    if "--dry-run" in flags:
+        return print(ask)
+    if "--yes" not in flags:
+        print(ask, "(y/n) ", end="", flush=True)
+        if sys.stdin.readline().strip().lower() != "y":
+            return
+    # No `event`: the review stays pending. GitHub allows one a person, so reuse it.
+    reviews = f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}/reviews"
+    review = (out("gh", "api", "--paginate", reviews, "--jq", '.[] | select(.state == "PENDING").node_id').split()
+              or [out("gh", "api", "-X", "POST", reviews, "-f", f"commit_id={HEAD}", "--jq", ".node_id")])[0]
+    sent = 0
+    for note in notes:
+        start, end = span(note)
+        fields = {"line": end, "side": "RIGHT" if note.get("newRange") else "LEFT"}
+        if start != end:
+            fields.update(startLine=start, startSide=fields["side"])
+        # GitHub judges each note, so one outside the PR's diff fails alone and stays in hunk.
+        done = run("gh", "api", "graphql", "-f", f"query={THREAD}", "-f", f"review={review}",
+                           "-f", f"path={note['filePath']}", "-f", f"body={note['body']}",
+                           *(arg for field in fields.items() for arg in ("-F", "%s=%s" % field)),
+                           "--jq", ".data.addPullRequestReviewThread.thread.id // empty", check=False)
+        if done.returncode or not done.stdout.strip():
+            print(f"kept {note['filePath']}:{start}: {done.stderr.strip() or 'GitHub refused it'}", file=sys.stderr)
+            continue
+        log(pr["url"], [note])
+        run(*hunk, "rm", "--repo", ROOT, note["noteId"])
+        sent += 1
+    print(f"Uploaded {sent}/{len(notes)} to your pending review: {pr['url']}")
+    sys.exit(sent < len(notes))
+
+
+def saved():
+    # The repo's name, not a worktree's: the folder that holds the shared .git.
+    folder = os.path.join(STATE, os.path.basename(os.path.dirname(os.path.realpath(out("git", "rev-parse", "--git-common-dir")))))
+    found = glob.glob(os.path.join(glob.escape(folder), f"*{HEAD}.json"))
+    if len(found) != 1:
+        die(f"several notes files for HEAD: {' '.join(sorted(found))}" if found else f"no notes for HEAD {HEAD[:7]} in {folder}")
+    with open(found[0]) as file:
+        return json.load(file)
+
+
+def reveal():
+    notes = saved()["comments"]
+    run("hunk", "session", "comment", "apply", "--repo", ROOT, "--stdin", stdin=json.dumps({"comments": notes}))
+    print(f"Revealed {len(notes)} notes")
+
+
+command, *rest = sys.argv[1:] or [""]
+if command not in ("upload", "reveal", "base", "log") or (command == "log" and len(rest) != 2):
+    sys.exit(__doc__.strip())
+ROOT = out("git", "rev-parse", "--show-toplevel")
+HEAD = out("git", "rev-parse", "HEAD")
+if command == "upload":
+    upload(rest)
+elif command == "reveal":
+    reveal()
+elif command == "base":
+    if not out("git", "status", "--porcelain"):
+        print(saved().get("base", ""))
+else:
+    log(rest[0], json.loads(rest[1])["comments"])

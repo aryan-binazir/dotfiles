@@ -1,12 +1,12 @@
 // tmux-style prefix. keys.json binds ctrl-b to mod.open:ar-prefix; the next
 // key runs its command from KEYS (the TUI config.toml's prefix+ bindings).
-// Three keys stay open as modes: r resizes until another key, x asks before closing,
+// Four keys stay open as modes: r resizes until another key, x and u ask first,
 // [ is copy mode (copy.js).
 
 import { View } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { CopyMode } from "./copy.js";
-import { review, sendReview } from "./hunk.js";
+import { review, sendReview, upload, reveal } from "./hunk.js";
 import { run, hc, home, props, shared, closeOverlay, openOverlay, focused, panes, terminals, notify, theme } from "herdr";
 
 const cmd = (name, args = {}) => () => run(name, args);
@@ -45,7 +45,8 @@ const showTerminal = (terminal) => openOverlay({ kind: "dialog", modal: true, wi
   layout: { type: "column", children: [{ type: "block", content: { terminal } }] } });
 
 const DIRECTIONS = { h: "left", j: "down", k: "up", l: "right", left: "left", down: "down", up: "up", right: "right" };
-const LABELS = { prefix: "ctrl+b …", resize: "resize  h j k l", kill: "Kill? (y/n)" };
+const LABELS = { prefix: "ctrl+b …", resize: "resize  h j k l", busy: "…" };
+const HUNK = [review, sendReview, upload, reveal];
 
 // Looked up by keystroke ("shift-s"), then by the character typed ("%"). The TUI's
 // defaults count too: config.toml lists only what differs from them.
@@ -63,6 +64,8 @@ const KEYS = {
   "shift-e": cmd("herdr-nvim.pick"),
   "shift-h": review,
   "shift-r": sendReview,
+  u: upload,
+  v: reveal,
 
   "shift-g": worktree("new", { width: 440, height: 260 }),
   "shift-t": worktree("open", { width: 560, height: 480 }),
@@ -116,6 +119,18 @@ export default class Prefix extends View {
     cx.notify();
   }
 
+  // Async work starts first: closing ends this copy's pending work. It may resolve
+  // with a question ({ label, yes }) to ask before more work.
+  work(action, cx) {
+    this.enter("busy", cx);
+    cx.spawn(async (cx) => {
+      const ask = await action().catch((error) => notify({ title: "hunk failed", body: String(error), level: "warning" }));
+      if (!ask?.yes) return this.close();
+      this.ask = ask;
+      this.enter("confirm", cx);
+    });
+  }
+
   key(e, cx) {
     cx.stop_propagation();
     const direction = DIRECTIONS[e.key];
@@ -123,9 +138,10 @@ export default class Prefix extends View {
     if (this.mode === "copy") {
       if (this.copy.key(e)) cx.notify();
       else this.close();
-    } else if (this.mode === "kill") {
-      this.close();
-      if (e.key === "y") run("pane.close");
+    } else if (this.mode === "busy") {
+    } else if (this.mode === "confirm") {
+      if (e.key === "y") this.work(this.ask.yes, cx);
+      else this.close();
     } else if (this.mode === "resize") {
       if (direction) run("pane.resize", { direction });
       else this.close();
@@ -135,7 +151,8 @@ export default class Prefix extends View {
       this.copy = new CopyMode(terminal);
       this.enter("copy", cx);
     } else if (e.keystroke === "x") {
-      this.enter("kill", cx);
+      this.ask = { label: "Kill? (y/n)", yes: async () => run("pane.close") };
+      this.enter("confirm", cx);
     } else if (e.keystroke === "r") {
       this.enter("resize", cx);
     } else if (arrow && e.modifiers.control) {
@@ -146,13 +163,7 @@ export default class Prefix extends View {
       run("pane.resize", { direction });
     } else {
       const action = KEYS[e.keystroke] ?? KEYS[e.key_char];
-      // Async work starts first: closing ends this copy's pending work.
-      if (action === review || action === sendReview) {
-        return cx.spawn(async () => {
-          await action().catch((error) => notify({ title: "hunk failed", body: String(error), level: "warning" }));
-          this.close();
-        });
-      }
+      if (HUNK.includes(action)) return this.work(action, cx);
       // hm's dialog opens last, to hold the keyboard.
       if (action === hm) {
         return cx.spawn(async (cx) => {
@@ -178,7 +189,7 @@ export default class Prefix extends View {
       .justify_center()
       .bg(t.popover)
       .text_size(12)
-      .text_color(this.mode === "kill" ? t.blocked : t.muted)
-      .child(this.mode === "copy" ? this.copy.label() : LABELS[this.mode]);
+      .text_color(this.mode === "confirm" ? t.blocked : t.muted)
+      .child(this.mode === "copy" ? this.copy.label() : this.mode === "confirm" ? this.ask.label : LABELS[this.mode]);
   }
 }
