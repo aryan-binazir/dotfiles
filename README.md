@@ -83,6 +83,14 @@ git clone https://github.com/tmux-plugins/tpm ~/.config/tmux/plugins/tpm
 
 Then press `prefix I` to install plugins and `prefix q` to reload.
 
+### Herdr
+
+Herdr's `prefix+u`/`prefix+v` popups call `hunk-review`. On each machine:
+
+```sh
+ln -s "$PWD/stow/scripts/hunk-review" ~/.local/bin/hunk-review
+```
+
 ### tmux agent attention
 
 The agent spinner shows persistent unread checks, plays a completion sound, and
