@@ -153,8 +153,8 @@ agent_panel_sort = "priority"
 # ar.triage adds the $triage pin/unread/woke label and hides parked agents
 [ui.sidebar.agents]
 rows = [
-  ["state_icon", "machine", "workspace", "tab"],
-  ["$triage_title"],
+  ["state_icon", "machine", { token = "workspace", bold = false, dim = true }, { token = "tab", bold = false, dim = true }],
+  [{ token = "$triage_title", bold = true }],
   ["agent", { token = "state_text", rules = [
     # T3 Code's status colors (Working, Completed, Pending Approval)
     { equals = "working", fg = "#7dd3fc", bold = true },
