@@ -22,7 +22,7 @@ install() {
   has "github:$1@$head" || MISE_TRUSTED_CONFIG_PATHS=$cfg/plugins herdr plugin install "$1" ${head:+--ref "$head"}
 }
 
-for p in confirm-close last-workspace; do
+for p in last-workspace; do
   link "$src/plugins/$p" "$cfg/plugins/$p"
   state=--enabled
   has "disabled [local:$src/plugins/$p]" && state=--disabled

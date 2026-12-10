@@ -76,11 +76,22 @@ type = "plugin_action"
 command = "ar.triage.next"
 description = "next agent that needs you"
 
+# Closes HERDR_ACTIVE_PANE_ID, the pane focused when the popup opened
 [[keys.command]]
 key = "prefix+x"
-type = "plugin_action"
-command = "ar.confirm-close.open"
+type = "popup"
+command = '''exec bash -c '[ "$HERDR_ACTIVE_PANE_ID" ] && [ "$HERDR_SOCKET_PATH" ] || exit 1
+printf "\033[?25l Kill? (y/n) "
+read -rsn1 a && [[ $a == [yY] ]] || exit 0
+e=$("${HERDR_BIN_PATH:-herdr}" pane close "$HERDR_ACTIVE_PANE_ID" 2>&1) && exit 0
+printf "\033[2J\033[H"
+[[ $e == *confirmation_required* ]] && printf "Use workspace\nclose. " || printf "Close failed.\n"
+printf "Any key."
+read -rsn1
+exit 1' '''
 description = "confirm close pane"
+width = 18
+height = 4
 
 [[keys.command]]
 key = "prefix+f"

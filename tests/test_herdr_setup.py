@@ -69,9 +69,8 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return (self.tmp / "calls").read_text()
 
-    def relinks(self, confirm_close="--enabled"):
-        return (f"plugin list\nplugin link {self.cfg}/plugins/confirm-close {confirm_close}\n"
-                f"plugin link {self.cfg}/plugins/last-workspace --enabled\n")
+    def relinks(self, state="--enabled"):
+        return f"plugin list\nplugin link {self.cfg}/plugins/last-workspace {state}\n"
 
     def installs(self, head, plugins=PLUGINS):
         return "".join(f"plugin install {p} --ref {head}\n" for p in plugins)
@@ -83,7 +82,7 @@ class SetupTests(unittest.TestCase):
 
     def test_links_registers_and_installs_heads_then_reruns_only_refresh_local_plugins(self):
         calls = self.run_setup()
-        for name in ("config.toml", "plugins/confirm-close", "plugins/last-workspace",
+        for name in ("config.toml", "plugins/last-workspace",
                      "plugins/config/tab-smart-rename"):
             self.assertEqual(os.readlink(self.cfg / name), str(self.tmp / HERDR / name))
         for name in ("AGENTS.local.md", "keys.json", "settings.json", "mods/ar-prefix", "mods/ar-picker", "layouts/ar.json"):
@@ -144,7 +143,7 @@ class SetupTests(unittest.TestCase):
 
     def test_disabled_plugins_stay_disabled(self):
         self.run_setup()
-        self.disable("confirm-close]")
+        self.disable("last-workspace]")
         self.disable(TRIAGE)
         self.assertEqual(self.run_setup(NEW), self.relinks("--disabled") + self.installs(NEW, PLUGINS[1:]))
         self.assertEqual(self.run_setup(NEW), self.relinks("--disabled"))

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shlex
 import socket
 from pathlib import Path
@@ -13,8 +14,24 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 HERDR_CONFIG = ROOT / "stow/arch-linux/herdr/.config/herdr"
-PLUGIN = HERDR_CONFIG / "plugins/confirm-close"
-SCRIPT = PLUGIN / "confirm.sh"
+
+
+def load_confirm_close():
+    text = (HERDR_CONFIG / "config.toml").read_text()
+    if sys.version_info >= (3, 11):
+        import tomllib
+        return next(c for c in tomllib.loads(text)["keys"]["command"] if c["key"] == "prefix+x")
+    block = next(b for b in text.split("[[keys.command]]")[1:] if 'key = "prefix+x"' in b)
+    return {
+        "key": "prefix+x",
+        "type": re.search(r'type = "([^"]+)"', block).group(1),
+        "command": re.search(r"command = '''(.*?)'''", block, re.S).group(1),
+        "width": int(re.search(r"width = (\d+)", block).group(1)),
+        "height": int(re.search(r"height = (\d+)", block).group(1)),
+    }
+
+
+CONFIRM_CLOSE = load_confirm_close()
 
 
 class ConfirmCloseTests(unittest.TestCase):
@@ -47,13 +64,17 @@ class ConfirmCloseTests(unittest.TestCase):
 
     def run_helper(self, answer, env=None):
         return subprocess.run(
-            ["bash", str(SCRIPT)], input=answer, env=env or self.env,
+            ["/bin/sh", "-c", CONFIRM_CLOSE["command"]], input=answer, env=env or self.env,
             capture_output=True, text=True, timeout=5,
         )
 
     def records(self):
         return [json.loads(line) for line in self.calls.read_text().splitlines()] \
             if self.calls.exists() else []
+
+    def test_is_a_compact_popup(self):
+        self.assertEqual({key: CONFIRM_CLOSE[key] for key in ("type", "width", "height")},
+                         {"type": "popup", "width": 18, "height": 4})
 
     def test_only_y_or_Y_closes_the_invoker_and_the_prompt_never_changes(self):
         (self.directory / "herdr").symlink_to(self.env["HERDR_BIN_PATH"])
@@ -94,8 +115,7 @@ class HerdrRuntimeTests(unittest.TestCase):
         self.directory = Path(temporary.name)
         home = self.directory / "home with spaces"
         config = home / ".config/herdr"
-        (config / "plugins").mkdir(parents=True)
-        (config / "plugins/confirm-close").symlink_to(PLUGIN, target_is_directory=True)
+        config.mkdir(parents=True)
         staged = self.directory / "config.toml"
         staged.write_text((HERDR_CONFIG / "config.toml").read_text() +
                           '\n[update]\nversion_check = false\nmanifest_check = false\n'
@@ -118,7 +138,6 @@ class HerdrRuntimeTests(unittest.TestCase):
         self.tmux("-f", "/dev/null", "new-session", "-d", "-s", "test", "-x", "140", "-y", "40",
                   "exec env -u TMUX -u TMUX_PANE " + shlex.quote(shutil.which("herdr")))
         self.until(lambda: self.cli("pane", "list", check=False).returncode == 0, "server ready")
-        self.api("plugin", "link", str(config / "plugins/confirm-close"))
         self.until(lambda: "spaces" in self.screen(), "client ready")
 
     def cli(self, *args, check=True):
@@ -168,11 +187,9 @@ class HerdrRuntimeTests(unittest.TestCase):
         lines = self.screen().splitlines()
         top = next(index for index, line in enumerate(lines) if "┌" in line and "┐" in line)
         left, right = lines[top].index("┌"), lines[top].index("┐")
-        self.assertIn("┌Close pane", lines[top])
+        self.assertIn("┌popup", lines[top])
         self.assertEqual(lines[top + 3][left:right + 1], "└" + "─" * 16 + "┘")
-        dialog = "\n".join(lines[top:top + 4])
-        self.assertNotIn("popup", dialog)
-        self.assertNotIn(original, dialog)
+        self.assertNotIn(original, "\n".join(lines[top:top + 4]))
         self.assertEqual(self.tmux("display-message", "-p", "-t", "test", "#{cursor_flag}").strip(), "0")
         other = self.api("pane", "split", original, "--direction", "right", "--no-focus")["pane"]["pane_id"]
         before = self.pane_ids()
