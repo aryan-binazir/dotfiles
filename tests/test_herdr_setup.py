@@ -4,8 +4,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HERDR = "stow/arch-linux/herdr/.config/herdr"
 APP = "stow/arch-linux/herdr-app/.config/herdr-app"
-TRIAGE = "aryan-binazir/herdr-triage"
-PLUGINS = (TRIAGE, "jhochenbaum/herdr-hunk-diff", "ChmaraX/herdr-nvim", "iurysza/herdr-tab-smart-rename")
+HUNK = "jhochenbaum/herdr-hunk-diff"
+PLUGINS = (HUNK, "ChmaraX/herdr-nvim", "iurysza/herdr-tab-smart-rename")
 OLD, NEW = "a" * 40, "b" * 40
 HERDR_STUB = """#!/bin/sh
 echo "$*" >>"$TEST_DIR/calls"
@@ -20,8 +20,8 @@ grep -vF "[$key" "$TEST_DIR/state" >"$TEST_DIR/kept"
 { cat "$TEST_DIR/kept"; echo "$line"; } >"$TEST_DIR/state"
 """
 GIT_STUB = """#!/bin/sh
-[ "$1" = ls-remote ] && [ -n "${TRIAGE_HEAD-}" ] || exit 128
-printf '%s\\tHEAD\\n' "$TRIAGE_HEAD"
+[ "$1" = ls-remote ] && [ -n "${UPSTREAM_HEAD-}" ] || exit 128
+printf '%s\\tHEAD\\n' "$UPSTREAM_HEAD"
 """
 # A closed window until $TEST_DIR/window exists.
 APP_STUB = """#!/bin/sh
@@ -60,7 +60,7 @@ class SetupTests(unittest.TestCase):
 
     def setup_sh(self, head=OLD):
         (self.tmp / "calls").write_text("")
-        env = dict(self.env, TRIAGE_HEAD=head) if head else self.env
+        env = dict(self.env, UPSTREAM_HEAD=head) if head else self.env
         return subprocess.run(["bash", self.tmp / HERDR / "setup.sh"], env=env,
                               capture_output=True, text=True, timeout=10)
 
@@ -117,25 +117,6 @@ class SetupTests(unittest.TestCase):
         rebuilt = installed.replace(str(checkout), str(update))
         self.assertEqual((self.tmp / "app-calls").read_text(), installed + layout + rebuilt)
 
-    def test_app_gets_the_triage_mod_of_the_installed_plugin(self):
-        self.run_setup()
-        self.assertFalse((self.tmp / "home/.config/herdr-app/mods/triage").exists())
-
-        mod = self.cfg / "plugins/github-installations/ar.triage-1/1-0/checkout/herdr-app/mods/triage"
-        mod.mkdir(parents=True)
-        (mod / "main.js").write_text("one\n")
-        (mod / "old.js").touch()
-        self.run_setup()
-        installed = self.tmp / "home/.config/herdr-app/mods/triage"
-        self.assertEqual((installed / "main.js").read_text(), "one\n")
-        self.assertFalse(installed.is_symlink())
-
-        (mod / "main.js").write_text("two\n")
-        (mod / "old.js").unlink()
-        self.run_setup()
-        self.assertEqual(sorted(f.name for f in installed.iterdir()), ["main.js"])
-        self.assertEqual((installed / "main.js").read_text(), "two\n")
-
     def test_plugins_follow_upstream_head_and_stay_put_offline(self):
         self.run_setup()
         self.assertEqual(self.run_setup(NEW), self.relinks() + self.installs(NEW))
@@ -144,7 +125,7 @@ class SetupTests(unittest.TestCase):
     def test_disabled_plugins_stay_disabled(self):
         self.run_setup()
         self.disable("last-workspace]")
-        self.disable(TRIAGE)
+        self.disable(HUNK)
         self.assertEqual(self.run_setup(NEW), self.relinks("--disabled") + self.installs(NEW, PLUGINS[1:]))
         self.assertEqual(self.run_setup(NEW), self.relinks("--disabled"))
 

@@ -248,7 +248,10 @@
               "id": "agents",
               "type": "block",
               "content": {
-                "mod": "triage"
+                "mod": "sheet-side",
+                "props": {
+                  "part": "agents"
+                }
               },
               "size": {
                 "weight": 1

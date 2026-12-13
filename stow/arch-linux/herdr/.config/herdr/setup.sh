@@ -36,21 +36,14 @@ for f in "$app"/*.* "$app"/mods/* "$app"/layouts/*; do link "$f" "$HOME/.config/
 # Directory link: the plugin saves model-selection.json by atomic replacement.
 link "$src/plugins/config/tab-smart-rename" "$cfg/plugins/config/tab-smart-rename"
 
-install aryan-binazir/herdr-triage # Cargo
 install jhochenbaum/herdr-hunk-diff # Node 22.12+
 install ChmaraX/herdr-nvim # nvim 0.10+
 install iurysza/herdr-tab-smart-rename # Bun 1.2.23+ on the server PATH
 
-# The app: the triage plugin's mod for it, a copy that follows the installed plugin.
-# Then, while its window is open, herdr-nvim's own install into Ar's layout, redone
+# The app, while its window is open: herdr-nvim's own install into Ar's layout, redone
 # whenever the plugin updates. The layout needs herdr-nvim's mods, so it is shown
 # only once the long build is done.
 if command -v herdr-app >/dev/null; then
-  triage=$(ls -dt "$cfg"/plugins/github-installations/ar.triage-*/*/checkout/herdr-app/mods/triage 2>/dev/null | head -1)
-  if [ -n "$triage" ]; then
-    rm -rf "$HOME/.config/herdr-app/mods/triage"
-    cp -R "$triage" "$HOME/.config/herdr-app/mods/triage"
-  fi
   if herdr-app status >/dev/null 2>&1; then
     installed=$HOME/.config/herdr-app/mods/herdr-nvim/main.js
     build=$HOME/.cache/herdr-nvim-build

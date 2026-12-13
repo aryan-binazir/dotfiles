@@ -22,11 +22,8 @@ changed in one changes in the other. The `ar` layout is a clone of `main`.
   `alt-1..9`; `j`/`k`, `J`/`K` space, `1`-`9`, `gg`/`G`, `enter`, `/` filter,
   `dd` then `y` closes a tab. After an app update, compare its `main.js` with
   `picker`'s.
-- `mods/triage`: the sidebar's agents list, herdr-triage's mod for the app, outside
-  dotfiles: `setup.sh` copies it from the installed TUI plugin, so change it in
-  herdr-triage, not here. The prefix's `a` gives it the keyboard (`j`/`k`, `enter`,
-  `s` settle, `z` snooze, `u`, `p`, `r`, `n` new agent, `U` undo); the prefix's `w`
-  is its `triage.next`.
+- The prefix's `w` goes to the agent that needs Ar: blocked before done,
+  longest-waiting first, as in the TUI.
 - `mods/ar-space`: records the space shown before this one for the prefix's `L`. It
   draws nothing; it is a 1px block in the `ar` layout because only a shown mod runs.
 - `settings.json`: the TUI's status colors, accent and worktree directory.
