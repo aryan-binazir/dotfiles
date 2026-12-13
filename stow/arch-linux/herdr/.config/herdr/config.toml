@@ -18,7 +18,6 @@ remove_worktree = "prefix+shift+d"
 
 copy_mode = "prefix+["
 
-# Agents, in the ar.triage plugin's order
 next_agent = "prefix+]"
 previous_agent = "prefix+\\"
 
@@ -64,16 +63,13 @@ type = "plugin_action"
 command = "ar.last-workspace.toggle"
 description = "go to last space"
 
-[[keys.command]]
-key = "prefix+a"
-type = "plugin_action"
-command = "ar.triage.open"
-description = "agent triage picker"
-
+# Blocked before done, longest-waiting first
 [[keys.command]]
 key = "prefix+w"
-type = "plugin_action"
-command = "ar.triage.next"
+type = "shell"
+command = '''h=${HERDR_BIN_PATH:-herdr}
+p=$("$h" agent list | jq -r '[.result.agents[] | select((.focused | not) and (.agent_status == "blocked" or .agent_status == "done"))] | sort_by(.agent_status != "blocked", .state_change_seq)[0].pane_id // empty')
+if [ "$p" ]; then "$h" agent focus "$p"; else "$h" notification show "Nothing needs you"; fi'''
 description = "next agent that needs you"
 
 # Closes HERDR_ACTIVE_PANE_ID, the pane focused when the popup opened
@@ -150,20 +146,15 @@ prompt_new_tab_name = false
 tab_bar_right = [{ type = "zoom" }, { type = "hostname" }]
 agent_panel_sort = "priority"
 
-# ar.triage adds the $triage pin/unread/woke label and hides parked agents
 [ui.sidebar.agents]
 rows = [
   ["state_icon", "machine", { token = "workspace", bold = false, dim = true }, { token = "tab", bold = false, dim = true }],
-  [{ token = "$triage_title", fg = "#ffffff", bold = true }],
   ["agent", { token = "state_text", rules = [
     # T3 Code's status colors (Working, Completed, Pending Approval)
     { equals = "working", fg = "#7dd3fc", bold = true },
     { equals = "done", fg = "#6ee7b7", bold = true },
     { equals = "blocked", fg = "#fcd34d", bold = true },
     { equals = "idle", dim = true },
-  ] }, { token = "$triage", rules = [
-    { contains = "unread", bold = true },
-    { contains = "woke", bold = true },
   ] }],
 ]
 [ui.toast]
