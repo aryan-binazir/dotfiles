@@ -16,6 +16,8 @@ PSTACK_SKILLS_PATH = Path("pstack/skills")
 PSTACK_ALLOWED_SKILL_NAMES = {
     "unslop",
     "statechart",
+    "create-verification-skill",
+    "maintain-verification-skill",
     "create-formal-verification-skill",
     "maintain-formal-verification-skill",
 }
