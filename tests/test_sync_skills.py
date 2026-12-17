@@ -59,7 +59,7 @@ class SyncSkillsTest(unittest.TestCase):
 
     def test_tstack_sync_links_only_selected_skills_repeatably(self) -> None:
         tstack = self.root / "tstack"
-        for name in ("council", "modernize", "takeover", "full-send", "future-skill"):
+        for name in ("catch-up", "council", "modernize", "takeover", "full-send", "future-skill"):
             skill = tstack / "skills" / name
             skill.mkdir(parents=True)
             (skill / "SKILL.md").write_text(name)
@@ -87,7 +87,7 @@ class SyncSkillsTest(unittest.TestCase):
                 self.module.symlink_skills()
                 self.module.sync_app_skill_dirs()
 
-        selected = {"council", "modernize", "takeover"}
+        selected = {"catch-up", "council", "modernize", "takeover"}
         self.assertEqual({source.name for source in sources}, selected)
         expected = selected | self.module.PSTACK_ALLOWED_SKILL_NAMES | {"hunk-review"}
         self.assertEqual({path.name for path in self.target.iterdir()}, expected)
