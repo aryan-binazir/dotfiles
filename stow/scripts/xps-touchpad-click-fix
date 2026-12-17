@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""xps-touchpad-click-fix — bring back physical clicks on the XPS 14 haptic touchpad
+
+Symptom: tapping works, but pressing down does nothing and there are no haptics.
+The Synaptics pad (06CB:D01D) still senses force; its firmware "button switch"
+is off, so presses never become click events, and the haptics daemon only
+pulses when a click arrives.
+
+Cause, as far as traced on 2026-12-12 (kernel 7.3.6-17-omarchy): hid-multitouch
+sends the switch (HID feature report 0x06 = 0x03) once, milliseconds after
+resetting the pad at driver start, and never again. The pad can be unresponsive
+for about two seconds after a reset.
+
+Usage (asks for your sudo password when not run as root):
+  xps-touchpad-click-fix              send the report now
+  xps-touchpad-click-fix --install    also resend it after every boot and resume
+  xps-touchpad-click-fix --uninstall  remove the boot/resume service
+"""
+import fcntl
+import glob
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HID_ID = "0018:000006CB:0000D01D"
+REPORT = bytes([0x06, 0x03])  # surface switch + button switch on
+HIDIOCSFEATURE = 0xC0000000 | (len(REPORT) << 16) | (ord("H") << 8) | 0x06
+
+INSTALLED_BIN = "/usr/local/bin/xps-touchpad-click-fix"
+UNIT_NAME = "xps-touchpad-click-fix.service"
+UNIT_PATH = f"/etc/systemd/system/{UNIT_NAME}"
+SLEEP_TARGETS = "suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target"
+UNIT = f"""[Unit]
+Description=Re-enable XPS touchpad click reporting after boot and resume
+After={SLEEP_TARGETS}
+
+[Service]
+Type=oneshot
+ExecStart={INSTALLED_BIN} --settle
+
+[Install]
+WantedBy=multi-user.target {SLEEP_TARGETS}
+"""
+
+
+def touchpad_hidraw():
+    for path in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        try:
+            with open(os.path.join(path, "device", "uevent")) as uevent:
+                if HID_ID in uevent.read().upper():
+                    return "/dev/" + os.path.basename(path)
+        except OSError:
+            continue
+    return None
+
+
+def send():
+    dev = touchpad_hidraw()
+    if not dev:
+        print("touchpad hidraw device not found")
+        return False
+    try:
+        fd = os.open(dev, os.O_RDWR)
+        try:
+            fcntl.ioctl(fd, HIDIOCSFEATURE, REPORT)
+        finally:
+            os.close(fd)
+    except OSError as error:
+        print(f"failed to send button switch to {dev}: {error}")
+        return False
+    print(f"button switch enabled on {dev}")
+    return True
+
+
+def send_after_settling():
+    # The pad ignores the bus for a while after the driver resets it, so wait
+    # and send twice.
+    results = []
+    for delay in (3, 7):
+        time.sleep(delay)
+        results.append(send())
+    return any(results)
+
+
+def install():
+    shutil.copyfile(os.path.realpath(__file__), INSTALLED_BIN)
+    os.chmod(INSTALLED_BIN, 0o755)
+    with open(UNIT_PATH, "w") as unit:
+        unit.write(UNIT)
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    subprocess.run(["systemctl", "enable", UNIT_NAME], check=True)
+    print(f"installed {INSTALLED_BIN} and {UNIT_PATH}")
+    return send()
+
+
+def uninstall():
+    subprocess.run(["systemctl", "disable", UNIT_NAME], check=False)
+    for path in (UNIT_PATH, INSTALLED_BIN):
+        if os.path.exists(path):
+            os.remove(path)
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    print("removed the boot/resume service")
+    return True
+
+
+def main():
+    args = sys.argv[1:]
+    if args in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    actions = {(): send, ("--settle",): send_after_settling, ("--install",): install, ("--uninstall",): uninstall}
+    action = actions.get(tuple(args))
+    if action is None:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    if os.geteuid() != 0:
+        script = os.path.realpath(__file__)
+        os.execvp("sudo", ["sudo", script, *args])
+    return 0 if action() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
