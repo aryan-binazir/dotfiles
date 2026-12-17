@@ -42,6 +42,7 @@ SOURCE_DIRS = [
 SOURCE_SKILLS = [
     HUMANLAYER_SKILLS_REPO / SHOW_ME_PATH,
     REMOTION_SKILLS_REPO / REMOTION_SKILL_PATH,
+    TSTACK_SKILLS_REPO / "skills/catch-up",
     TSTACK_SKILLS_REPO / "skills/council",
     TSTACK_SKILLS_REPO / "skills/modernize",
     TSTACK_SKILLS_REPO / "skills/takeover",
