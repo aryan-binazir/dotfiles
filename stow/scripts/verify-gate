@@ -64,6 +64,7 @@ def acquire(directory, total, count, args, locks):
     summary = (f"pid={os.getpid()} mode={mode} cwd={os.getcwd()!r}"
                f"{label} cmd={shlex.join(args.command)[:160]!r}")
     start = time.monotonic()
+    deadline = math.inf if args.timeout is None else start + args.timeout
     waited = False
 
     def waiting(file=None):
@@ -71,11 +72,13 @@ def acquire(directory, total, count, args, locks):
         if not waited:
             print(f"[verify-gate] waiting for {mode} ({count}/{total} slots requested)", file=sys.stderr)
             waited = True
-        remaining = math.inf if args.timeout is None else args.timeout - (time.monotonic() - start)
+        remaining = deadline - time.monotonic()
         if remaining <= 0:
             timed_out()
         if file is None:
-            time.sleep(min(0.05, remaining))
+            time.sleep(min(0.05, remaining / 2))
+            if time.monotonic() >= deadline:
+                timed_out()
             return
         if args.timeout is not None:
             signal.signal(signal.SIGALRM, timed_out)
@@ -111,6 +114,8 @@ def acquire(directory, total, count, args, locks):
             else:
                 waiting()
     if waited:
+        if time.monotonic() >= deadline:
+            timed_out()
         names = ",".join(map(str, held))
         print(f"[verify-gate] acquired slot {names} after {time.monotonic() - start:.1f}s", file=sys.stderr)
 
@@ -147,7 +152,22 @@ def run(command):
         child = subprocess.Popen(command, preexec_fn=child_group)
         for sig in pending:
             forward(sig, None)
-        code = child.wait()
+        if tty is None:
+            code = child.wait()
+        else:
+            signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+            while True:
+                _, status = os.waitpid(child.pid, os.WUNTRACED)
+                if not os.WIFSTOPPED(status):
+                    child.returncode = code = os.waitstatus_to_exitcode(status)
+                    break
+                if os.tcgetpgrp(tty) == child.pid:
+                    os.tcsetpgrp(tty, os.getpgrp())
+                os.kill(os.getpid(), signal.SIGSTOP)
+                foreground = os.tcgetpgrp(tty) == os.getpgrp()
+                if foreground:
+                    os.tcsetpgrp(tty, child.pid)
+                forward(signal.SIGCONT, None)
     finally:
         if foreground:
             signal.signal(signal.SIGTTOU, signal.SIG_IGN)

@@ -7,6 +7,7 @@ import shlex
 import signal
 import subprocess
 import tempfile
+import time
 import termios
 import unittest
 
@@ -174,7 +175,7 @@ input()
         self.finish(waiting)
         self.finish(first)
 
-    def test_foreground_command_can_read_both_stdin_and_controlling_terminal(self):
+    def terminal(self):
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, slave)
@@ -183,6 +184,10 @@ input()
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
+        return master, slave, take_terminal
+
+    def test_foreground_command_can_read_both_stdin_and_controlling_terminal(self):
+        master, slave, take_terminal = self.terminal()
         os.write(master, b"stdin\nterminal\nrestored\n")
         script = """
 "$1" -- sh -c 'read -r a && read -r b </dev/tty && echo "$a-$b"' &&
@@ -192,3 +197,49 @@ read -r c </dev/tty && echo "$c"
                                 preexec_fn=take_terminal, stdin=slave, text=True,
                                 capture_output=True, timeout=5)
         self.assertEqual(result.stdout, "stdin-terminal\nrestored\n", result.stderr)
+
+    def test_paused_waiter_cannot_launch_after_deadline(self):
+        holder = self.hold("--full")
+        self.assertEqual(self.line(holder.stdout), "ready")
+        waiter = self.hold("--timeout", "0.1", script="echo ran")
+        self.assertIn("waiting", self.line(waiter.stderr))
+        waiter.send_signal(signal.SIGSTOP)
+        try:
+            time.sleep(0.15)
+            self.finish(holder)
+        finally:
+            waiter.send_signal(signal.SIGCONT)
+        self.assertEqual(waiter.wait(timeout=5), 124)
+        self.assertEqual(waiter.stdout.read(), "")
+
+    def test_ctrl_z_returns_prompt_and_fg_resumes_the_command(self):
+        master, slave, take_terminal = self.terminal()
+        shell = subprocess.Popen(["bash", "--norc", "--noprofile", "-i"],
+                                 stdin=slave, stdout=slave, stderr=slave, preexec_fn=take_terminal,
+                                 env={**self.env, "PS1": "gate$ ", "HISTFILE": "/dev/null", "TERM": "dumb"})
+
+        def read_until(marker):
+            output = b""
+            while marker not in output:
+                self.assertTrue(select.select([master], [], [], 3)[0], output)
+                output += os.read(master, 4096)
+            return output
+
+        try:
+            read_until(b"gate$ ")
+            os.write(master, f"{shlex.quote(str(GATE))} --full -- sh -c 'echo ready; read -r x; echo got-$x'\n".encode())
+            read_until(b"ready\r\n")
+            os.write(master, b"\x1a")
+            read_until(b"gate$ ")
+            self.assertEqual(self.gate("--status").stdout.count("mode=full"), 2)
+            os.write(master, b"fg\n")
+            read_until(b"echo got-$x")
+            os.write(master, b"resume\n")
+            self.assertIn(b"got-resume", read_until(b"gate$ "))
+            self.assertEqual(self.gate("--status").stdout.count("free"), 2)
+        finally:
+            group = os.tcgetpgrp(master)
+            if group > 0 and group != shell.pid:
+                os.killpg(group, signal.SIGKILL)
+            shell.kill()
+            shell.wait(timeout=5)
