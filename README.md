@@ -109,16 +109,21 @@ Avoid secrets in arguments and labels.
 
 On Linux the gate sets aside a quarter of the caller's allowed CPUs, rounded
 up, keeping at least one usable CPU. Each focused slot gets up to six CPUs.
-Slots share CPUs only when the pool is smaller than the slot count. A partial
-`--slots N` job gets the union of its slices. Full jobs get up to 12 CPUs.
+Focused slots are disjoint when callers have the same allowed CPUs and
+there's at least one usable CPU per slot. Different CPU masks can overlap.
+A partial `--slots N` job gets the union of its slices. Full jobs get up to 12 CPUs.
 Set `VERIFY_GATE_FOCUSED_CPUS` or `VERIFY_GATE_FULL_CPUS` to change these
 limits within the pool.
 
 On all platforms the child defaults to four Go and Cargo jobs (six for full)
 and two TLA jobs, bounded by its CPU count. Set `GOMAXPROCS`,
-`CARGO_BUILD_JOBS` or `TLA_JOBS` to override them. The gate appends
+`CARGO_BUILD_JOBS` or `TLA_JOBS` to override them. If a runner would choose
+one TLA job based on CPU or memory, set `TLA_JOBS=1` to keep that limit.
+
+The gate appends
 `-XX:ParallelGCThreads=2` to `JAVA_TOOL_OPTIONS` unless it already sets
-`ParallelGCThreads`, `ConcGCThreads` or `UseSerialGC`.
+`ParallelGCThreads`, `ConcGCThreads` or `UseSerialGC`. Setting
+`JAVA_TOOL_OPTIONS` disables TLC cache reuse in bball-lab-go.
 Use `VERIFY_GATE_NO_CPU_CAP=1` to keep only the queue or
 `VERIFY_GATE_BYPASS=1` to skip both.
 

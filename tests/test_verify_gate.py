@@ -80,13 +80,18 @@ class VerifyGateTest(unittest.TestCase):
                 self.assertEqual(env, [jobs, jobs, str(min(2, size)), "-XX:ParallelGCThreads=2"])
 
     def test_caller_tool_settings_win(self):
-        for options in ("-Xmx1g -Dlabel=UseSerialGC", "-XX:ParallelGCThreads=2", "-XX:ParallelGCThreads=5",
+        for options in ("-XX:ParallelGCThreads=2", '"-XX:ParallelGCThreads=5"',
                         "-Xmx2g -XX:+UseSerialGC", "-XX:ConcGCThreads=3"):
             with self.subTest(options=options):
                 _, env = self.probe(GOMAXPROCS="7", CARGO_BUILD_JOBS="8", TLA_JOBS="9",
                                     JAVA_TOOL_OPTIONS=options)
-                expected = options + " -XX:ParallelGCThreads=2" if "-Dlabel" in options else options
-                self.assertEqual(env, ["7", "8", "9", expected])
+                self.assertEqual(env, ["7", "8", "9", options])
+
+    def test_java_properties_do_not_override_gc_flags(self):
+        for options in ("-Xmx1g", "-Dlabel=-XX:ParallelGCThreads=99", '-Dlabel="uses -XX:+UseSerialGC"'):
+            with self.subTest(options=options):
+                _, env = self.probe(JAVA_TOOL_OPTIONS=options)
+                self.assertEqual(env[3], options + " -XX:ParallelGCThreads=2")
 
     def test_opt_out_keeps_queue_and_bypass_skips_it(self):
         expected = [CPUS, [None, None, None, "-Xmx1g"]]

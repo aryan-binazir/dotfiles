@@ -277,7 +277,11 @@ def main():
         env.setdefault("TLA_JOBS", str(min(2, size)))
         options = env.get("JAVA_TOOL_OPTIONS", "")
         gc_flags = ("-XX:ParallelGCThreads=", "-XX:ConcGCThreads=", "-XX:+UseSerialGC", "-XX:-UseSerialGC")
-        if not any(flag in options for flag in gc_flags):
+        try:
+            tokens = shlex.split(options)
+        except ValueError:
+            tokens = options.split()
+        if not any(token.startswith(gc_flags) for token in tokens):
             env["JAVA_TOOL_OPTIONS"] = (options + " " if options else "") + "-XX:ParallelGCThreads=2"
         return run(args.command, cpus, env)
 
