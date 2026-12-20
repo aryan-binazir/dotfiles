@@ -81,6 +81,8 @@ class VerifyGateTest(unittest.TestCase):
 
     def test_caller_tool_settings_win(self):
         for options in ("-XX:ParallelGCThreads=2", '"-XX:ParallelGCThreads=5"',
+                        r"-Dlabel=C:\ -XX:ParallelGCThreads=1", "-Dlabel=#tag -XX:+UseSerialGC",
+                        "-Xmx1g\f-XX:ParallelGCThreads=3", "-Xmx1g\v-XX:ConcGCThreads=1",
                         "-Xmx2g -XX:+UseSerialGC", "-XX:ConcGCThreads=3"):
             with self.subTest(options=options):
                 _, env = self.probe(GOMAXPROCS="7", CARGO_BUILD_JOBS="8", TLA_JOBS="9",

@@ -277,8 +277,12 @@ def main():
         env.setdefault("TLA_JOBS", str(min(2, size)))
         options = env.get("JAVA_TOOL_OPTIONS", "")
         gc_flags = ("-XX:ParallelGCThreads=", "-XX:ConcGCThreads=", "-XX:+UseSerialGC", "-XX:-UseSerialGC")
+        lexer = shlex.shlex(options, posix=True)
+        lexer.whitespace_split = True
+        lexer.whitespace += "\v\f"
+        lexer.commenters = lexer.escape = ""
         try:
-            tokens = shlex.split(options)
+            tokens = list(lexer)
         except ValueError:
             tokens = options.split()
         if not any(token.startswith(gc_flags) for token in tokens):
