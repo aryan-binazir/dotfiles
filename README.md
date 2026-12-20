@@ -83,6 +83,30 @@ git clone https://github.com/tmux-plugins/tpm ~/.config/tmux/plugins/tpm
 
 Then press `prefix I` to install plugins and `prefix q` to reload.
 
+### Verification queue
+
+From the permanent checkout, link the command and wrap heavy checks.
+
+```sh
+mkdir -p ~/.local/bin
+ln -s "$PWD/stow/scripts/verify-gate" ~/.local/bin/verify-gate
+verify-gate -- go test ./internal/roster
+verify-gate --full --label backend -- make check
+verify-gate --status
+```
+
+The default pool has two slots. Focused jobs take one. A full job waits
+for running jobs to finish and holds up later arrivals until it exits.
+Nested calls share the outer allocation, so put `--full` on the outer command.
+Only wrapped commands participate.
+
+Use the same `VERIFY_GATE_SLOTS` across shells and agents. The private
+directory (0700) defaults to `${XDG_RUNTIME_DIR:-/tmp}/verify-gate`. If
+`XDG_RUNTIME_DIR` differs or is sometimes unset, export the same absolute
+`VERIFY_GATE_DIR` everywhere to share one pool.
+Slot files retain a command summary until reuse.
+Avoid secrets in arguments and labels.
+
 ### Herdr
 
 Herdr's `prefix+u`/`prefix+v` popups call `hunk-review`. On each machine:
