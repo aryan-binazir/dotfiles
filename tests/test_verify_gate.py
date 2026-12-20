@@ -1,4 +1,5 @@
 import fcntl
+import json
 import os
 import pty
 from pathlib import Path
@@ -13,6 +14,13 @@ import unittest
 
 
 GATE = Path(__file__).resolve().parents[1] / "stow/scripts/verify-gate"
+CPUS = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else []
+CAPS = ("GOMAXPROCS", "CARGO_BUILD_JOBS", "TLA_JOBS", "JAVA_TOOL_OPTIONS")
+PROBE = f"""
+import json, os
+cpus = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else []
+print(json.dumps([cpus, [os.getenv(key) for key in {CAPS!r}]]), flush=True)
+"""
 
 
 class VerifyGateTest(unittest.TestCase):
@@ -20,12 +28,81 @@ class VerifyGateTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("VERIFY_GATE_")}
+        self.env = {k: v for k, v in os.environ.items() if k not in CAPS and not k.startswith("VERIFY_GATE_")}
         self.env["VERIFY_GATE_DIR"] = str(self.root / "gate")
 
     def gate(self, *args, stdin="", **env):
         return subprocess.run([GATE, *args], env={**self.env, **env}, text=True,
                               input=stdin, capture_output=True, timeout=5)
+
+    def probe(self, *options, **env):
+        result = self.gate(*options, "--", "python3", "-c", PROBE, **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    @unittest.skipUnless(len(CPUS) >= 3, "needs two usable CPUs and headroom")
+    def test_focused_slots_pin_disjoint_cpus(self):
+        first = self.hold("--focused", script="python3 -c " + shlex.quote(PROBE) + "; read -r line")
+        left, _ = json.loads(self.line(first.stdout))
+        right, _ = self.probe("--focused")
+        self.finish(first)
+        self.assertTrue(left)
+        self.assertEqual(len(left), len(right))
+        self.assertTrue(set(left).isdisjoint(right))
+        self.assertLess(set(left + right), set(CPUS))
+        if len(CPUS) >= 16:
+            self.assertEqual(len(left), 6)
+
+    @unittest.skipUnless(CPUS, "needs CPU affinity")
+    def test_full_uses_bounded_pool(self):
+        full, _ = self.probe("--full")
+        self.assertEqual(full, CPUS[:min(12, max(1, len(CPUS) * 3 // 4))])
+        limited, env = self.probe("--slots", "all", VERIFY_GATE_FULL_CPUS="1")
+        self.assertEqual(limited, CPUS[:1])
+        self.assertEqual(env[:3], ["1", "1", "1"])
+
+    @unittest.skipUnless(len(CPUS) >= 8, "needs three usable slots")
+    def test_partial_allocation_uses_remaining_slots(self):
+        self.env.update(VERIFY_GATE_SLOTS="3", VERIFY_GATE_FOCUSED_CPUS="1")
+        first = self.hold()
+        self.assertEqual(self.line(first.stdout), "ready")
+        partial, _ = self.probe("--slots", "2")
+        self.finish(first)
+        stride = len(CPUS) // 4
+        self.assertEqual(partial, [CPUS[stride], CPUS[2 * stride]])
+
+    def test_child_tool_defaults(self):
+        for mode, maximum in [("--focused", 4), ("--full", 6)]:
+            with self.subTest(mode=mode):
+                cpus, env = self.probe(mode)
+                size = len(cpus) or os.cpu_count() or 1
+                jobs = str(min(maximum, size))
+                self.assertEqual(env, [jobs, jobs, str(min(2, size)), "-XX:ParallelGCThreads=2"])
+
+    def test_caller_tool_settings_win(self):
+        for options in ("-Xmx1g -Dlabel=UseSerialGC", "-XX:ParallelGCThreads=2", "-XX:ParallelGCThreads=5",
+                        "-Xmx2g -XX:+UseSerialGC", "-XX:ConcGCThreads=3"):
+            with self.subTest(options=options):
+                _, env = self.probe(GOMAXPROCS="7", CARGO_BUILD_JOBS="8", TLA_JOBS="9",
+                                    JAVA_TOOL_OPTIONS=options)
+                expected = options + " -XX:ParallelGCThreads=2" if "-Dlabel" in options else options
+                self.assertEqual(env, ["7", "8", "9", expected])
+
+    def test_opt_out_keeps_queue_and_bypass_skips_it(self):
+        expected = [CPUS, [None, None, None, "-Xmx1g"]]
+        self.env["JAVA_TOOL_OPTIONS"] = "-Xmx1g"
+        self.assertEqual(self.probe(VERIFY_GATE_NO_CPU_CAP="1"), expected)
+        full = self.hold("--full")
+        self.assertEqual(self.line(full.stdout), "ready")
+        queued = self.gate("--timeout", "0", "--", "true", VERIFY_GATE_NO_CPU_CAP="1")
+        self.assertEqual(queued.returncode, 124)
+        self.assertEqual(self.probe("--timeout", "0", VERIFY_GATE_BYPASS="1"), expected)
+        self.finish(full)
+
+    def test_nested_command_keeps_outer_cpu_and_tool_limits(self):
+        for outer, inner in [("--focused", "--full"), ("--full", "--focused")]:
+            nested = self.probe(outer, "--", GATE, inner, "--timeout", "0")
+            self.assertEqual(nested, self.probe(outer))
 
     def test_passthrough(self):
         result = self.gate("--", "sh", "-c", 'cat; echo "$1" >&2; exit 37',
@@ -157,6 +234,9 @@ input()
         self.assertEqual(target.read_text(), "safe")
 
     def test_bad_configuration_fails_before_launch(self):
+        for value in ("0", "-1", "abc"):
+            result = self.gate("--", "echo", "ran", VERIFY_GATE_FOCUSED_CPUS=value)
+            self.assertEqual((result.returncode, result.stdout), (2, ""))
         for options in [("--slots", "0"), ("--slots", "3"), ("--slots", ""),
                         ("--timeout", "-1"), ("--timeout", "nan")]:
             with self.subTest(options=options):

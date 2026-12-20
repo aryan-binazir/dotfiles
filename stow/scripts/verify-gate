@@ -119,8 +119,26 @@ def acquire(directory, total, count, args, locks):
         names = ",".join(map(str, held))
         print(f"[verify-gate] acquired slot {names} after {time.monotonic() - start:.1f}s", file=sys.stderr)
 
+    return held
 
-def run(command):
+
+def child_cpus(held, total, full, limit):
+    if not hasattr(os, "sched_setaffinity"):
+        return None
+    allowed = sorted(os.sched_getaffinity(0))
+    pool = allowed[:max(1, len(allowed) * 3 // 4)]
+    if full:
+        return pool[:limit]
+    stride = max(1, len(pool) // total)
+    width = min(limit, stride)
+    cpus = set()
+    for number in held:
+        start = (number - 1) * stride % len(pool)
+        cpus.update(pool[start:start + width])
+    return cpus
+
+
+def run(command, cpus, env):
     child = None
     pending = []
 
@@ -141,15 +159,17 @@ def run(command):
         tty = None
     foreground = tty is not None and os.tcgetpgrp(tty) == os.getpgrp()
 
-    def child_group():
+    def prepare_child():
         os.setpgrp()
+        if cpus is not None:
+            os.sched_setaffinity(0, cpus)
         if foreground:
             signal.signal(signal.SIGTTOU, signal.SIG_IGN)
             os.tcsetpgrp(tty, os.getpgrp())
             signal.signal(signal.SIGTTOU, signal.SIG_DFL)
 
     try:
-        child = subprocess.Popen(command, preexec_fn=child_group)
+        child = subprocess.Popen(command, env=env, preexec_fn=prepare_child)
         for sig in pending:
             forward(sig, None)
         if tty is None:
@@ -190,7 +210,8 @@ def main():
         usage="%(prog)s [--focused | --full | --slots N] [--timeout SECS] [--label TEXT] -- COMMAND [ARGS...]"
               "\n       %(prog)s --status",
         epilog="Use the same VERIFY_GATE_DIR and VERIFY_GATE_SLOTS (default 2) across callers. "
-               "Nested calls reuse the outer allocation. VERIFY_GATE_BYPASS=1 skips the queue.",
+               "Nested calls reuse the outer allocation. VERIFY_GATE_NO_CPU_CAP=1 keeps only the queue. "
+               "VERIFY_GATE_BYPASS=1 skips both.",
     )
     parser.set_defaults(slots="1")
     mode = parser.add_mutually_exclusive_group()
@@ -228,14 +249,37 @@ def main():
             parser.error("timeout must be finite and nonnegative")
     if not 1 <= count <= total:
         parser.error("expected 1 <= slots <= VERIFY_GATE_SLOTS")
+    full = args.slots == "all" or count == total > 1
+    cap = os.getenv("VERIFY_GATE_NO_CPU_CAP") != "1"
+    if cap and not args.status:
+        key = "VERIFY_GATE_FULL_CPUS" if full else "VERIFY_GATE_FOCUSED_CPUS"
+        try:
+            limit = int(os.getenv(key, "12" if full else "6"))
+            if limit < 1:
+                raise ValueError
+        except ValueError:
+            parser.error(f"{key} must be a positive integer")
     with ExitStack() as locks:
         directory = open_directory()
         locks.callback(os.close, directory)
         if args.status:
             return status(directory, total)
-        acquire(directory, total, count, args, locks)
-        os.environ["VERIFY_GATE_HELD"] = "full" if args.slots == "all" else str(count)
-        return run(args.command)
+        held = acquire(directory, total, count, args, locks)
+        env = os.environ.copy()
+        env["VERIFY_GATE_HELD"] = "full" if args.slots == "all" else str(count)
+        if not cap:
+            return run(args.command, None, env)
+        cpus = child_cpus(held, total, full, limit)
+        size = len(cpus) if cpus else os.cpu_count() or 1
+        jobs = str(min(6 if full else 4, size))
+        env.setdefault("GOMAXPROCS", jobs)
+        env.setdefault("CARGO_BUILD_JOBS", jobs)
+        env.setdefault("TLA_JOBS", str(min(2, size)))
+        options = env.get("JAVA_TOOL_OPTIONS", "")
+        gc_flags = ("-XX:ParallelGCThreads=", "-XX:ConcGCThreads=", "-XX:+UseSerialGC", "-XX:-UseSerialGC")
+        if not any(flag in options for flag in gc_flags):
+            env["JAVA_TOOL_OPTIONS"] = (options + " " if options else "") + "-XX:ParallelGCThreads=2"
+        return run(args.command, cpus, env)
 
 
 if __name__ == "__main__":
@@ -243,6 +287,6 @@ if __name__ == "__main__":
         sys.exit(main())
     except KeyboardInterrupt:
         sys.exit(130)
-    except OSError as error:
+    except (OSError, subprocess.SubprocessError) as error:
         print(f"[verify-gate] {error}", file=sys.stderr)
         sys.exit(127 if isinstance(error, FileNotFoundError) else 126)
