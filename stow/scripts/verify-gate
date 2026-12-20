@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+import argparse
+from contextlib import ExitStack
+import fcntl
+import math
+import os
+import shlex
+import signal
+import stat
+import subprocess
+import sys
+import time
+
+
+def open_directory():
+    runtime = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
+    path = os.getenv("VERIFY_GATE_DIR") or os.path.join(runtime, "verify-gate")
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    directory = os.open(path, os.O_DIRECTORY | os.O_NOFOLLOW)
+    info = os.fstat(directory)
+    if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        sys.exit(f"[verify-gate] expected a private directory owned by you (0700): {path}")
+    return directory
+
+
+def lock_file(directory, name):
+    fd = os.open(name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid():
+        sys.exit(f"[verify-gate] unsafe lock file: {name}")
+    return os.fdopen(fd, "r+b")
+
+
+def try_lock(file):
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def status(directory, total):
+    for number in range(1, total + 1):
+        with lock_file(directory, f"slot-{number}.lock") as slot:
+            if try_lock(slot):
+                detail = "free"
+            else:
+                start, _, summary = slot.read().decode(errors="replace").partition(" ")
+                try:
+                    detail = f"{summary} {time.time() - float(start):.1f}s"
+                except ValueError:
+                    detail = "busy"
+        print(f"slot {number}: {detail}")
+
+
+def timed_out(*_):
+    print("[verify-gate] timed out waiting for slots", file=sys.stderr)
+    sys.exit(124)
+
+
+def acquire(directory, total, count, args, locks):
+    mode = "full" if args.slots == "all" else "focused" if count == 1 else f"{count} slots"
+    label = f" label={args.label[:80]!r}" if args.label else ""
+    summary = (f"pid={os.getpid()} mode={mode} cwd={os.getcwd()!r}"
+               f"{label} cmd={shlex.join(args.command)[:160]!r}")
+    start = time.monotonic()
+    waited = False
+
+    def waiting():
+        nonlocal waited
+        if not waited:
+            print(f"[verify-gate] waiting for {mode} ({count}/{total} slots requested)", file=sys.stderr)
+            waited = True
+            if args.timeout == 0:
+                timed_out()
+            if args.timeout is not None:
+                signal.signal(signal.SIGALRM, timed_out)
+                try:
+                    signal.setitimer(signal.ITIMER_REAL, args.timeout)
+                except OverflowError:
+                    sys.exit("[verify-gate] timeout too large")
+
+    held = []
+    with lock_file(directory, "queue.lock") as queue:
+        if not try_lock(queue):
+            waiting()
+            fcntl.flock(queue, fcntl.LOCK_EX)
+        while len(held) < count:
+            for number in range(1, total + 1):
+                if number in held:
+                    continue
+                slot = lock_file(directory, f"slot-{number}.lock")
+                acquired = try_lock(slot)
+                if not acquired and count < total:
+                    slot.close()
+                    continue
+                locks.enter_context(slot)
+                if not acquired:
+                    waiting()
+                    fcntl.flock(slot, fcntl.LOCK_EX)
+                slot.truncate(0)
+                slot.write(f"{time.time()} {summary}".encode(errors="replace"))
+                slot.flush()
+                held.append(number)
+                if len(held) == count:
+                    break
+            else:
+                waiting()
+                time.sleep(0.05)
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    if waited:
+        names = ",".join(map(str, held))
+        print(f"[verify-gate] acquired slot {names} after {time.monotonic() - start:.1f}s", file=sys.stderr)
+
+
+def run(command):
+    child = None
+    pending = []
+
+    def forward(sig, _):
+        if child is None:
+            pending.append(sig)
+            return
+        try:
+            os.killpg(child.pid, sig)
+        except ProcessLookupError:
+            pass
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, forward)
+    child = subprocess.Popen(command, start_new_session=True)
+    for sig in pending:
+        forward(sig, None)
+    code = child.wait()
+    return code if code >= 0 else 128 - code
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Queue verification commands across worktrees.",
+        usage="%(prog)s [--focused | --full | --slots N] [--timeout SECS] [--label TEXT] -- COMMAND [ARGS...]"
+              "\n       %(prog)s --status",
+        epilog="Use the same VERIFY_GATE_DIR and VERIFY_GATE_SLOTS (default 2) across callers. "
+               "Nested calls reuse the outer allocation. VERIFY_GATE_BYPASS=1 skips the queue.",
+    )
+    parser.set_defaults(slots="1")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--focused", action="store_const", dest="slots", const="1",
+                      help="take one free slot (default)")
+    mode.add_argument("--full", action="store_const", dest="slots", const="all",
+                      help="wait for all slots")
+    mode.add_argument("--slots", metavar="N", help="take N slots or all")
+    parser.add_argument("--timeout", metavar="SECS",
+                        help="limit wait time (default VERIFY_GATE_TIMEOUT or forever, exit 124 on timeout)")
+    parser.add_argument("--label", metavar="TEXT", help="identify the job in --status")
+    mode.add_argument("--status", action="store_true", help="show current slot holders")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    if args.command[:1] == ["--"]:
+        args.command.pop(0)
+    if args.status and args.command:
+        parser.error("--status does not accept a command")
+    if not args.status and not args.command:
+        parser.error("expected -- COMMAND [ARGS...]")
+    if args.command and ("VERIFY_GATE_HELD" in os.environ or os.getenv("VERIFY_GATE_BYPASS") == "1"):
+        os.execvp(args.command[0], args.command)
+    try:
+        total = int(os.getenv("VERIFY_GATE_SLOTS", "2"))
+        count = total if args.slots == "all" else int(args.slots)
+    except ValueError:
+        parser.error("expected integer slots or --slots all")
+    if not args.status:
+        timeout = args.timeout if args.timeout is not None else os.getenv("VERIFY_GATE_TIMEOUT")
+        try:
+            args.timeout = float(timeout) if timeout is not None else None
+        except ValueError:
+            parser.error("expected a timeout in seconds")
+        if args.timeout is not None and (not math.isfinite(args.timeout) or args.timeout < 0):
+            parser.error("timeout must be finite and nonnegative")
+    if not 1 <= count <= total:
+        parser.error("expected 1 <= slots <= VERIFY_GATE_SLOTS")
+    with ExitStack() as locks:
+        directory = open_directory()
+        locks.callback(os.close, directory)
+        if args.status:
+            return status(directory, total)
+        acquire(directory, total, count, args, locks)
+        os.environ["VERIFY_GATE_HELD"] = "full" if args.slots == "all" else str(count)
+        return run(args.command)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except OSError as error:
+        print(f"[verify-gate] {error}", file=sys.stderr)
+        sys.exit(127 if isinstance(error, FileNotFoundError) else 126)
