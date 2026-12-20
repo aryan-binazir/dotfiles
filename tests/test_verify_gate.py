@@ -212,7 +212,7 @@ read -r c </dev/tty && echo "$c"
         self.assertEqual(waiter.wait(timeout=5), 124)
         self.assertEqual(waiter.stdout.read(), "")
 
-    def test_ctrl_z_returns_prompt_and_fg_resumes_the_command(self):
+    def interactive_shell(self):
         master, slave, take_terminal = self.terminal()
         shell = subprocess.Popen(["bash", "--norc", "--noprofile", "-i"],
                                  stdin=slave, stdout=slave, stderr=slave, preexec_fn=take_terminal,
@@ -225,21 +225,56 @@ read -r c </dev/tty && echo "$c"
                 output += os.read(master, 4096)
             return output
 
-        try:
-            read_until(b"gate$ ")
-            os.write(master, f"{shlex.quote(str(GATE))} --full -- sh -c 'echo ready; read -r x; echo got-$x'\n".encode())
-            read_until(b"ready\r\n")
-            os.write(master, b"\x1a")
-            read_until(b"gate$ ")
-            self.assertEqual(self.gate("--status").stdout.count("mode=full"), 2)
-            os.write(master, b"fg\n")
-            read_until(b"echo got-$x")
-            os.write(master, b"resume\n")
-            self.assertIn(b"got-resume", read_until(b"gate$ "))
-            self.assertEqual(self.gate("--status").stdout.count("free"), 2)
-        finally:
+        def cleanup():
             group = os.tcgetpgrp(master)
             if group > 0 and group != shell.pid:
                 os.killpg(group, signal.SIGKILL)
             shell.kill()
             shell.wait(timeout=5)
+
+        self.addCleanup(cleanup)
+        read_until(b"gate$ ")
+        return master, read_until
+
+    def test_ctrl_z_stops_the_pipeline_and_fg_resumes_it(self):
+        master, read_until = self.interactive_shell()
+        for suffix in ("", " | cat"):
+            with self.subTest(suffix=suffix):
+                command = f"{shlex.quote(str(GATE))} --full -- sh -c 'echo ready; read -r x; echo got-$x'{suffix}"
+                os.write(master, (command + "\n").encode())
+                read_until(b"ready\r\n")
+                os.write(master, b"\x1a")
+                read_until(b"gate$ ")
+                self.assertEqual(self.gate("--status").stdout.count("mode=full"), 2)
+                os.write(master, b"fg\n")
+                read_until(b"echo got-$x")
+                os.write(master, b"resume\n")
+                self.assertIn(b"got-resume", read_until(b"gate$ "))
+                self.assertEqual(self.gate("--status").stdout.count("free"), 2)
+
+    def test_ctrl_z_after_bg_and_fg_stops_the_running_child(self):
+        master, read_until = self.interactive_shell()
+        fifo = self.root / "input"
+        os.mkfifo(fifo)
+        fd = os.open(fifo, os.O_RDWR)
+        self.addCleanup(os.close, fd)
+        command = f"{shlex.quote(str(GATE))} -- cat <{shlex.quote(str(fifo))}"
+        os.write(master, (command + "\n").encode())
+        os.write(fd, b"ready\n")
+        read_until(b"ready\r\n")
+        os.write(master, b"\x1a")
+        read_until(b"gate$ ")
+        os.write(master, b"bg\n")
+        read_until(b"gate$ ")
+        os.write(fd, b"running\n")
+        read_until(b"running\r\n")
+        os.write(master, b"fg\n")
+        read_until(b"verify-gate")
+        os.write(master, b"\x1a")
+        read_until(b"gate$ ")
+        os.write(fd, b"resumed\n")
+        self.assertFalse(select.select([master], [], [], 0.2)[0])
+        os.write(master, b"fg\n")
+        read_until(b"resumed\r\n")
+        os.write(master, b"\x03")
+        read_until(b"gate$ ")

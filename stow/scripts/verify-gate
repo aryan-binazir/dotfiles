@@ -156,14 +156,21 @@ def run(command):
             code = child.wait()
         else:
             signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+            signal.signal(signal.SIGTSTP, forward)
             while True:
                 _, status = os.waitpid(child.pid, os.WUNTRACED)
                 if not os.WIFSTOPPED(status):
                     child.returncode = code = os.waitstatus_to_exitcode(status)
                     break
-                if os.tcgetpgrp(tty) == child.pid:
+                child_foreground = os.tcgetpgrp(tty) == child.pid
+                if child_foreground:
                     os.tcsetpgrp(tty, os.getpgrp())
-                os.kill(os.getpid(), signal.SIGSTOP)
+                if child_foreground and os.WSTOPSIG(status) == signal.SIGTSTP:
+                    signal.signal(signal.SIGTSTP, signal.SIG_DFL)
+                    os.killpg(os.getpgrp(), signal.SIGTSTP)
+                    signal.signal(signal.SIGTSTP, forward)
+                else:
+                    os.kill(os.getpid(), signal.SIGSTOP)
                 foreground = os.tcgetpgrp(tty) == os.getpgrp()
                 if foreground:
                     os.tcsetpgrp(tty, child.pid)
