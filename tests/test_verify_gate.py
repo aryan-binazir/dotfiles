@@ -1,10 +1,13 @@
+import fcntl
 import os
+import pty
 from pathlib import Path
 import select
 import shlex
 import signal
 import subprocess
 import tempfile
+import termios
 import unittest
 
 
@@ -159,3 +162,33 @@ input()
                 result = self.gate(*options, "--", "echo", "ran")
                 self.assertEqual((result.returncode, result.stdout), (2, ""))
         self.assertEqual(self.gate("--", "true", VERIFY_GATE_SLOTS="0").returncode, 2)
+
+    def test_short_timeout_checks_for_a_released_slot_before_expiry(self):
+        first, second = self.hold(), self.hold()
+        for job in (first, second):
+            self.assertEqual(self.line(job.stdout), "ready")
+        waiting = self.hold("--timeout", "0.04")
+        self.assertIn("waiting", self.line(waiting.stderr))
+        self.finish(second)
+        self.assertEqual(self.line(waiting.stdout), "ready")
+        self.finish(waiting)
+        self.finish(first)
+
+    def test_foreground_command_can_read_both_stdin_and_controlling_terminal(self):
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+
+        def take_terminal():
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+        os.write(master, b"stdin\nterminal\nrestored\n")
+        script = """
+"$1" -- sh -c 'read -r a && read -r b </dev/tty && echo "$a-$b"' &&
+read -r c </dev/tty && echo "$c"
+"""
+        result = subprocess.run(["sh", "-c", script, "sh", GATE], env=self.env,
+                                preexec_fn=take_terminal, stdin=slave, text=True,
+                                capture_output=True, timeout=5)
+        self.assertEqual(result.stdout, "stdin-terminal\nrestored\n", result.stderr)

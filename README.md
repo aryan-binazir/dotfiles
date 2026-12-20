@@ -100,9 +100,11 @@ for running jobs to finish and holds up later arrivals until it exits.
 Nested calls share the outer allocation, so put `--full` on the outer command.
 Only wrapped commands participate.
 
-Keep `VERIFY_GATE_SLOTS` and `VERIFY_GATE_DIR` consistent across shells and
-agents. The directory defaults to `${XDG_RUNTIME_DIR:-/tmp}/verify-gate`
-and must be private (0700). Slot files retain a command summary until reuse.
+Use the same `VERIFY_GATE_SLOTS` across shells and agents. The private
+directory (0700) defaults to `${XDG_RUNTIME_DIR:-/tmp}/verify-gate`. If
+`XDG_RUNTIME_DIR` differs or is sometimes unset, export the same absolute
+`VERIFY_GATE_DIR` everywhere to share one pool.
+Slot files retain a command summary until reuse.
 Avoid secrets in arguments and labels.
 
 ### Herdr
