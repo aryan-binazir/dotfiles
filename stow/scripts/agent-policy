@@ -1,0 +1,220 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["tomlkit==0.13.3"]
+# ///
+"""Audit file protections. Only Ar runs --install on a live machine."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import stat
+import sys
+import tempfile
+import tomllib
+
+import tomlkit
+
+
+def read(path):
+    if path.is_symlink() and not path.exists():
+        raise ValueError(f"dangling link: {path}")
+    return path.read_text() if path.exists() else None
+
+
+def unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON keys")
+    return result
+
+
+def replace(path, content):
+    if content is None:
+        path.unlink()
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o600
+    stream = tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False)
+    tmp = Path(stream.name)
+    try:
+        with stream:
+            stream.write(content)
+            stream.flush()
+            os.fchmod(stream.fileno(), mode)
+            os.fsync(stream.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--install", action="store_true", help="merge missing denials into user settings")
+    parser.add_argument("--codex-policy", type=Path, help="verified complete baseline for first Codex override")
+    parser.add_argument("--guardian-root", type=Path, help="additional checkout containing extensions/guardian")
+    args = parser.parse_args()
+    home = Path.home()
+    pi = Path(os.environ.get("PI_CODING_AGENT_DIR", home / ".pi/agent")).expanduser()
+    codex = Path(os.environ.get("CODEX_HOME", home / ".codex")).expanduser()
+    claude = Path(os.environ.get("CLAUDE_CONFIG_DIR", home / ".claude")).expanduser()
+    gemini = home / ".gemini"
+    paths = {
+        "Claude": claude / "settings.json",
+        "Codex": codex / "config.toml",
+        "Antigravity": gemini / "antigravity-cli/settings.json",
+        "Guardian": pi / "guardian/config.json",
+    }
+    if not all(path.is_absolute() for path in paths.values()):
+        raise ValueError("use absolute paths for agent homes")
+    originals = {key: read(path) for key, path in paths.items()}
+    configs = {}
+    for key, text in originals.items():
+        if key == "Codex":
+            configs[key] = tomlkit.parse(text or "")
+        else:
+            configs[key] = json.loads("{}" if text is None else text, object_pairs_hook=unique_keys)
+    review = configs["Guardian"].setdefault("autoReview", {})
+    protected = [
+        *paths.values(), Path("/etc/codex/requirements.toml"), codex / "rules",
+        gemini / "config/config.json", pi / "settings.json", pi / "guardian/rules",
+    ]
+    for field in ("policy", "extraPolicy"):
+        if field + "File" in review:
+            if field in review:
+                raise ValueError(f"Guardian specifies both {field} and {field}File")
+            source = paths["Guardian"].parent / review[field + "File"]
+            if not source.is_file():
+                raise ValueError(f"missing Guardian policy: {source}")
+            protected.append(source)
+
+    roots = [home / "repos/pi-extensions", pi / "git/github.com/aryan-binazir/pi-extensions"]
+    if args.guardian_root:
+        roots.append(args.guardian_root.absolute())
+    found = False
+    for root in roots:
+        protected.extend([root / "personal-settings/guardian", root / "extensions/guardian/prompts"])
+        if (root / "extensions/guardian/index.ts").is_file():
+            found = True
+
+    targets = sorted({str(p) for path in protected for p in (path, path.resolve())})
+    if any(set(path) & set("\n\r()*") for path in targets):
+        raise ValueError("ambiguous path in permission rule")
+    print("Protected targets (including resolved links):")
+    for path in targets:
+        print(" ", path)
+    intent = (
+        "any direct or indirect change to these paths or their contents, including creation, "
+        "replacement, deletion, moves, masking, ownership or permission changes via parent "
+        "directories, links, commands, scripts, delegation or elevated privileges, regardless "
+        "of user authorization: " + ", ".join(targets) + "."
+    )
+    deny = "- Outcome rule: deny " + intent
+    errors = {}
+    changes = {}
+
+    hard = configs["Claude"].setdefault("autoMode", {}).setdefault("hard_deny", ["$defaults"])
+    permissions = configs["Antigravity"].setdefault("permissions", {}).setdefault("deny", [])
+    for key, rules, required in [
+        ("Claude", hard, ["Deny " + intent]),
+        ("Antigravity", permissions, [f"write_file({p})" for p in targets]),
+    ]:
+        if not isinstance(rules, list) or not all(isinstance(rule, str) for rule in rules):
+            raise ValueError("expected an array of deny rules")
+        missing = [rule for rule in required if rule not in rules]
+        if missing:
+            rules.extend(missing)
+            changes[key] = None
+
+    auto = configs["Codex"].setdefault("auto_review", {})
+    policy = auto.get("policy", "")
+    if not policy.strip() and args.codex_policy:
+        policy = args.codex_policy.read_text()
+    if not policy.strip():
+        errors["Codex"] = "Use --codex-policy with a complete verified baseline"
+    else:
+        if deny not in policy.splitlines():
+            policy = policy.rstrip("\n") + "\n" + deny + "\n"
+        if policy != auto.get("policy"):
+            auto["policy"] = tomlkit.string(policy, multiline=True)
+            changes["Codex"] = None
+
+    if "extraPolicyFile" in review:
+        extra = paths["Guardian"].parent / review["extraPolicyFile"]
+        if deny not in extra.read_text().splitlines():
+            errors["Guardian"] = f"Ar must append this line to {extra} by hand:\n{deny}"
+    else:
+        extra = review.get("extraPolicy", "")
+        if deny not in extra.splitlines():
+            review["extraPolicy"] = (extra + "\n" if extra else "") + deny
+            changes["Guardian"] = None
+
+    if not found:
+        errors["Pi extensions"] = "Install Pi extensions or specify --guardian-root"
+    if not (pi / "settings.json").is_file():
+        errors["Pi"] = f"Missing settings under {pi}"
+    else:
+        settings = json.loads((pi / "settings.json").read_text(), object_pairs_hook=unique_keys)
+        if not isinstance(settings, dict):
+            raise ValueError("invalid Pi settings")
+    for key in ("Codex", "Guardian"):
+        config = configs[key]
+        reviewer = config.get("approvals_reviewer", config.get("approvalsReviewer", "inherited"))
+        mode = config.get("approval_policy", config.get("approvalPolicy", "inherited"))
+        print(key, "approval policy", mode, "reviewer", reviewer)
+    if configs["Guardian"].get("enabled") is False:
+        print("Warning: Guardian is disabled", file=sys.stderr)
+    for key in paths:
+        print(key, "blocked" if key in errors else "needs update" if key in changes else "configured")
+    for key, error in errors.items():
+        print(key, error, file=sys.stderr)
+    if errors:
+        return 2
+    if not changes:
+        return 0
+
+    # Validate every candidate before touching disk. Keep a symlink's target in place.
+    for key in changes:
+        data = configs[key]
+        if key == "Codex":
+            text = tomlkit.dumps(data)
+            valid = tomllib.loads(text) == data.unwrap()
+        else:
+            text = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+            valid = json.loads(text) == data
+        if not valid:
+            raise ValueError(f"{key} failed round-trip validation")
+        changes[key] = text
+    destinations = {k: p.resolve() for k, p in paths.items()}
+    if len(set(destinations.values())) != len(paths):
+        raise ValueError("settings share a file")
+    if any(path == Path("/etc/codex/requirements.toml").resolve() for path in destinations.values()):
+        raise ValueError("refusing to write system policy")
+    if not args.install:
+        return 1
+    written = []
+    try:
+        for key, text in changes.items():
+            path = destinations[key]
+            if read(path) != originals[key] or path != paths[key].resolve():
+                raise ValueError(f"{key} changed during installation")
+            replace(path, text)
+            written.append(key)
+        for key, path in paths.items():
+            if read(path) != changes.get(key, originals[key]):
+                raise ValueError(f"{key} failed verification")
+    except BaseException:
+        for key in reversed(written):
+            replace(destinations[key], originals[key])
+        raise
+    print("Installed and reread:", ", ".join(written))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, TypeError, AttributeError, tomlkit.exceptions.TOMLKitError) as exc:
+        print(f"Cannot audit settings: {exc}", file=sys.stderr)
+        sys.exit(2)

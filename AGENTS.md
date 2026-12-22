@@ -6,6 +6,7 @@ The README's layout and installation instructions are stale. Inspect actual sour
 
 ## Changes
 
+- For machine setup, agent upgrades or permission changes, follow [agent file protection](docs/agent-policy.md). Audit only. Ar runs the installer.
 - Edit repository sources and preserve installed symlinks. Keep locations unless a move is requested; update links and callers on both machines when moving. Never install links to a temporary worktree.
 - Link each `stow/scripts/` command Ar runs by name into `~/.local/bin`, and each helper where its caller looks (e.g. `~/.config/tmux/scripts/`); helpers may resolve beside their source. Dev scripts found only in `~/.local/bin` move here and link back. `sync_skills` links skills and global agent rules.
 - Preserve `shell/gw.bash` as a sourced function so it can change the calling shell's directory.
