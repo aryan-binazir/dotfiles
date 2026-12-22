@@ -114,7 +114,7 @@ class SyncSkillsTest(unittest.TestCase):
             self.module.subprocess, "run", side_effect=FileNotFoundError("hunk")
         ):
             for _ in range(2):
-                self.assertEqual(self.module.main(), 0)
+                self.assertEqual(self.module.main([]), 0)
 
         expected = self.module.PSTACK_ALLOWED_SKILL_NAMES
         self.assertEqual({path.name for path in self.target.iterdir()}, expected)
@@ -123,6 +123,30 @@ class SyncSkillsTest(unittest.TestCase):
             self.assertEqual((app / "skills" / name).resolve(), self.skills / name)
             self.assertTrue((app / "skills" / name / "SKILL.md").is_file())
         self.assertEqual((app / "AGENTS.md").readlink(), agents)
+
+    def test_offline_instructions_and_conflicts(self):
+        agents = self.root / "global/AGENTS.md"
+        agents.parent.mkdir()
+        agents.write_text("shared")
+        target = self.root / "AGENTS.md"
+        other = self.root / "CLAUDE.md"
+        with patch.multiple(
+            self.module, AGENTS_SOURCE=agents,
+            APP_INSTRUCTION_LINKS=[("codex", self.root, target), ("claude", self.root, other)],
+        ), patch.object(self.module, "pull_skills", side_effect=AssertionError("network")):
+            self.assertEqual(self.module.main(["--check"]), 1)
+            self.assertFalse(target.is_symlink())
+            other.symlink_to("missing")
+            self.assertEqual(self.module.main(["--instructions-only"]), 1)
+            self.assertFalse(target.is_symlink())
+            self.assertEqual(other.readlink(), Path("missing"))
+            other.unlink()
+            other.symlink_to("global/AGENTS.md")
+            self.assertEqual(self.module.main(["--instructions-only"]), 0)
+            self.assertTrue(target.samefile(agents))
+            self.assertEqual(other.readlink(), Path("global/AGENTS.md"))
+            self.assertEqual(self.module.main(["--check"]), 0)
+            self.assertEqual(self.module.main(["--instructions-only"]), 0)
 
     def test_installed_hunk_errors_are_reported(self) -> None:
         with patch.multiple(self.module, SOURCE_DIRS=[], SOURCE_SKILLS=[]):

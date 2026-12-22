@@ -4,10 +4,10 @@
 # dependencies = []
 # ///
 
+import argparse
 import subprocess
 import sys
 from pathlib import Path
-
 
 SKILLS_REPO = Path("~/repos/skills").expanduser()
 CURSOR_PLUGINS_REPO = Path("~/repos/cursor-plugins").expanduser()
@@ -372,37 +372,33 @@ def sync_one_skill(source_path: Path, target_path: Path) -> str:
     return "created"
 
 
-def sync_instruction_links() -> None:
-    require_dir(AGENTS_SOURCE.parent, "cc-config directory")
+def sync_instruction_links(*, check: bool = False) -> bool:
     if not AGENTS_SOURCE.is_file():
         raise RuntimeError(f"agents source file does not exist: {AGENTS_SOURCE}")
 
-    print(f"Syncing instruction links from {AGENTS_SOURCE}")
-    counts = {
-        "created": 0,
-        "replaced": 0,
-        "unchanged": 0,
-        "skipped": 0,
-    }
-
-    for app_name, app_dir, target_path in APP_INSTRUCTION_LINKS:
-        if not app_dir.exists():
+    missing = []
+    conflicts = []
+    for app_name, app_dir, target in APP_INSTRUCTION_LINKS:
+        if not app_dir.exists() and not app_dir.is_symlink():
             print(f"Skipping {app_name}: app directory does not exist: {app_dir}")
-            continue
-        if not app_dir.is_dir():
-            print(f"Skipping {app_name}: app path is not a directory: {app_dir}")
-            continue
+        elif not app_dir.is_dir():
+            conflicts.append(app_dir)
+        elif target.is_symlink() and target.resolve() == AGENTS_SOURCE.resolve():
+            print(f"OK {target} -> {AGENTS_SOURCE}")
+        elif target.is_symlink() or target.exists():
+            conflicts.append(target)
+        else:
+            print(f"Missing {target} -> {AGENTS_SOURCE}")
+            missing.append(target)
 
-        result = sync_one_skill(AGENTS_SOURCE, target_path)
-        counts[result] += 1
-
-    print(
-        "Instruction links done: "
-        f"{counts['created']} created, "
-        f"{counts['replaced']} replaced, "
-        f"{counts['unchanged']} unchanged, "
-        f"{counts['skipped']} skipped"
-    )
+    for path in conflicts:
+        print(f"Conflict: preserving {path}", file=sys.stderr)
+    if conflicts or check:
+        return not (conflicts or missing)
+    for target in missing:
+        target.symlink_to(AGENTS_SOURCE)
+        print(f"Linked {target}")
+    return True
 
 
 def remove_stale_top_level_links(app_skills_dir: Path, desired_names: set[str]) -> int:
@@ -505,11 +501,19 @@ def sync_app_skill_dirs() -> None:
         )
 
 
-def main() -> int:
-    pull_skills()
-    symlink_skills()
-    sync_app_skill_dirs()
-    sync_instruction_links()
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Link shared instructions and sync skills.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--instructions-only", action="store_true", help="link instructions without updating skills")
+    mode.add_argument("--check", action="store_true", help="audit instruction links only, without writes or Git")
+    args = parser.parse_args(argv)
+    if not sync_instruction_links(check=args.check):
+        return 1
+    if not (args.instructions_only or args.check):
+        require_dir(CC_CONFIG_SKILLS_DIR, "cc-config skills directory")
+        pull_skills()
+        symlink_skills()
+        sync_app_skill_dirs()
     return 0
 
 
@@ -519,6 +523,6 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("error: interrupted", file=sys.stderr)
         raise SystemExit(130)
-    except Exception as error:
+    except (OSError, RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         raise SystemExit(1)

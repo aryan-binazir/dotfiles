@@ -1,95 +1,39 @@
-# .dotfiles
+# Dotfiles
 
-Configuration files and scripts for my development environment, managed with GNU Stow.
+Start here for Ar's macOS or Arch Linux/Omarchy development environment.
+For a replacement Omarchy laptop, choose full recovery in the
+[machine setup guide](docs/bootstrap.md).
 
-## Structure
+## First checkout
 
-- `linux-framework-gnu-stow/` - Stow packages for Linux configs
-- `dotconfig/` - Legacy config directory (being migrated)
-- `gnome/`, `other/` - Additional configurations
+Install Git, OpenSSH, GitHub CLI and Python 3.12+. Check existing access
+before creating keys. Follow [GitHub access](docs/bootstrap.md#1-github-access)
+if needed. Clone once into a permanent location.
 
-## Installation
-
-### Prerequisites
-
-```bash
-# Install GNU Stow
-sudo dnf install stow  # Fedora
-sudo apt install stow  # Ubuntu/Debian
+```sh
+mkdir -p ~/repos
+git clone git@github.com:aryan-binazir/dotfiles.git ~/repos/dotfiles
+cd ~/repos/dotfiles
+./stow/scripts/bootstrap --dry-run
 ```
 
-### Setup
+For an existing checkout, skip the clone. Open the agent in this directory
+and ask it to follow [the setup guide](docs/bootstrap.md), or follow it yourself.
+The preview lists expected repos and individual links. Resolve conflicts before
+installing. Ar runs agent installers and changes protected settings.
 
-1. Clone this repository:
-```bash
-git clone <your-repo-url> ~/repos/dotfiles
-cd ~/repos/dotfiles/linux-framework-gnu-stow
-```
-
-2. Backup existing configs (optional):
-```bash
-mkdir ~/backup-configs
-cp ~/.bashrc ~/.bash_profile ~/backup-configs/
-```
-
-3. Stow packages (choose which ones you need):
-```bash
-# Shell configurations
-stow -t ~ bash
-
-# Window manager and applications  
-stow -t ~ sway waybar ghostty kanshi
-```
-
-### Available Packages
-
-- **bash** - Shell configuration (`.bashrc`, `.bash_profile`)
-- **sway** - Wayland window manager config
-- **waybar** - Status bar configuration
-- **ghostty** - Terminal emulator config
-- **kanshi** - Display configuration manager
-
-### Security
-
-- API keys and sensitive data are kept in `~/.api_keys` (not tracked in git)
-- See `.gitignore` for full list of excluded sensitive files
-- The `.gitconfig` is intentionally kept local and not managed by stow
-
-### Dependencies
-
-- tmux tpm
-- pgrep
-- fzf
-- ripgrep
-- sway Window Manager
-- neovim
-- tmux
-- wofi
+## Reference
 
 ### tmux
 
-macOS and Arch share one config. On each machine, link it and the helpers its
-bindings call (keep any existing link that already points here):
-
-```sh
-mkdir -p ~/.config/tmux/scripts
-ln -s "$PWD/stow/arch-linux/tmux/.config/tmux/tmux.conf" ~/.config/tmux/tmux.conf
-for s in ai-spinner.sh tmux-agent-picker update-branches.sh window-checkout-names.sh; do
-  ln -s "$PWD/stow/scripts/$s" ~/.config/tmux/scripts/$s
-done
-ln -s "$PWD/stow/scripts/tm" ~/.local/bin/tm
-git clone https://github.com/tmux-plugins/tpm ~/.config/tmux/plugins/tpm
-```
-
-Then press `prefix I` to install plugins and `prefix q` to reload.
+Bootstrap links the shared config, its four helpers and `tm`, and clones TPM.
+In a new tmux session press `prefix I` to install plugins.
 
 ### Verification queue
 
-From the permanent checkout, link the command and wrap heavy checks.
+Bootstrap links `verify-gate`. Use it for heavy checks.
 
 ```sh
-mkdir -p ~/.local/bin
-ln -s "$PWD/stow/scripts/verify-gate" ~/.local/bin/verify-gate
 verify-gate -- go test ./internal/roster
 verify-gate --full --label backend -- make check
 verify-gate --status
@@ -129,11 +73,9 @@ Use `VERIFY_GATE_NO_CPU_CAP=1` to keep only the queue or
 
 ### Herdr
 
-Herdr's `prefix+u`/`prefix+v` popups call `hunk-review`. On each machine:
-
-```sh
-ln -s "$PWD/stow/scripts/hunk-review" ~/.local/bin/hunk-review
-```
+Follow [Herdr setup](stow/arch-linux/herdr/.config/herdr/AGENTS.md)
+for plugins and app configuration. Bootstrap supplies `hunk-review` for the
+`prefix+u` and `prefix+v` popups.
 
 ### tmux agent attention
 

@@ -1,24 +1,34 @@
 # Dotfiles
 
-Shared configs and tools support macOS and Arch Linux/Omarchy. This includes `stow/arch-linux/tmux/.config/tmux/tmux.conf`. Check each script's commands and callers for platform scope; preserve shell-version and BSD/GNU compatibility.
+## Machine setup
 
-The README's layout and installation instructions are stale. Inspect actual sources and installed symlink targets. Hyprland, Omarchy, Ghostty and keyd config is backed up in the private `omarchy-setup` repo, not here. `stow/scripts/` is not a Stow package to install wholesale.
+For a new machine, restore, SSH setup or link repair, follow [bootstrap](docs/bootstrap.md).
+Use the permanent checkout at `~/repos/dotfiles`. Preview changes and resume at
+the first incomplete step. Keep unrelated setup out of ordinary edits.
+
+For setup, agent upgrades or permission changes, follow [agent file protection](docs/agent-policy.md).
+Audit and report gaps. Only Ar may change agent settings or automatic review
+instructions, even indirectly. Ar runs the installers.
 
 ## Changes
 
-- For machine setup, agent upgrades or permission changes, follow [agent file protection](docs/agent-policy.md). Audit only. Ar runs the installer.
-- Edit repository sources and preserve installed symlinks. Keep locations unless a move is requested; update links and callers on both machines when moving. Never install links to a temporary worktree.
-- Link each `stow/scripts/` command Ar runs by name into `~/.local/bin`, and each helper where its caller looks (e.g. `~/.config/tmux/scripts/`); helpers may resolve beside their source. Dev scripts found only in `~/.local/bin` move here and link back. `sync_skills` links skills and global agent rules.
-- Preserve `shell/gw.bash` as a sourced function so it can change the calling shell's directory.
-- For tmux spinner, sound, notifications, daemon lifecycle or click navigation, follow `docs/tmux-agent-attention.md`. Keep optional desktop integrations from breaking core tmux/shell behavior or other terminals.
-- Read first: for `gb`/`gw` cleanup, `docs/git-branch-cleanup.md`; for Herdr, the Herdr app's setup, `hm` or the `codex --no-daemon` alias, `stow/arch-linux/herdr/.config/herdr/AGENTS.md`; for the Herdr app's keys, mods and layout, `stow/arch-linux/herdr-app/.config/herdr-app/AGENTS.local.md`.
-- For Neovim, use the separate repo linked in `README.md`.
-- Ask before changing user-facing behavior or scope, overwriting configs, or making hard-to-reverse changes. Reload live tmux only when requested, using the existing server and installed config; preserve sessions and runtime settings. If no server exists, report that instead of starting one to claim a reload.
+- macOS and Arch Linux/Omarchy share tools and `stow/arch-linux/tmux/.config/tmux/tmux.conf`. Check callers and preserve shell-version and BSD/GNU compatibility.
+- Edit sources and preserve installed links. Keep locations unless a move is requested. Update links and callers on both machines when moving. Never link to a temporary worktree.
+- Maintain the link inventory in `stow/scripts/bootstrap`. Link named commands into `~/.local/bin` and helpers where callers expect them. Move local-only dev scripts here and link back. Never Stow all of `stow/scripts/`. Keep `shell/gw.bash` sourced so it can change the caller's directory.
+- Ask before changing behavior or scope, overwriting configs or making hard-to-reverse changes. Reload live tmux only on request, with the installed config and existing server. Preserve sessions and runtime settings. Report a missing server.
+
+## Read first
+
+- tmux spinner, sound, notifications, daemon or click navigation — [agent attention](docs/tmux-agent-attention.md). Keep optional desktop integrations independent of core tmux and shell behavior.
+- `gb`/`gw` cleanup — [branch cleanup](docs/git-branch-cleanup.md).
+- Herdr, app setup, `hm` or the Codex alias — [Herdr](stow/arch-linux/herdr/.config/herdr/AGENTS.md). App keys, mods and layouts — [Herdr app](stow/arch-linux/herdr-app/.config/herdr-app/AGENTS.local.md).
+- Neovim lives in `~/repos/neovim-config`. Private `~/repos/omarchy-setup` owns desktop recovery including Hyprland, Ghostty and keyd.
 
 ## Verification
 
-For docs-only changes, check referenced paths and the diff; no build or dev server. For scripts, run relevant `tests/` tests and syntax checks. Run tmux tests and smoke checks on private servers, isolated from live sessions. For symlink changes, verify targets and installed command resolution. Report tested OSes and native verification gaps; mocked Mac commands do not prove native notifications, permissions or focus.
+Docs only — check paths and diff. Scripts — run syntax checks and relevant `tests/`.
+Use private tmux servers. Verify installed targets and command lookup after link changes.
+Report OS coverage and native gaps. Mocks cannot verify macOS permissions, notifications or focus.
 
-## Maintaining these instructions
-
-Prune before adding. Code-golf additions using the shortest unambiguous wording. Prefer existing docs and conditional pointers. Keep only non-obvious repository constraints; omit globals and facts available in code, lint or tests. Keep this file under 700 `o200k_base` tokens.
+Prune before adding. Keep only non-obvious repo constraints and conditional pointers.
+Stay under 700 `o200k_base` tokens.
