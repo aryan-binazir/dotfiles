@@ -10,6 +10,9 @@ For setup, agent upgrades or permission changes, follow [agent file protection](
 Audit and report gaps. Only Ar may change agent settings or automatic review
 instructions, even indirectly. Ar runs the installers.
 
+Only Ar manages GitHub account SSH keys. Never grant `gh` `admin:public_key`
+or `write:public_key`. Check `gh auth status` after login and report either scope.
+
 ## Changes
 
 - macOS and Arch Linux/Omarchy share tools and `stow/arch-linux/tmux/.config/tmux/tmux.conf`. Check callers and preserve shell-version and BSD/GNU compatibility.

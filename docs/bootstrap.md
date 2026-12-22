@@ -29,7 +29,11 @@ export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
 ```
 
 Load the chosen key with `ssh-add ~/.ssh/id_ed25519` (adjust the path).
-Use `gh auth login -p ssh` if needed, registering only the public key.
+Ar registers the public key in [GitHub settings](https://github.com/settings/keys).
+For CLI login, use `gh auth login -p ssh --skip-ssh-key`. Check `gh auth status`
+for `admin:public_key` or `write:public_key`. If either appears, run
+`gh auth refresh -h github.com -r admin:public_key,write:public_key` and
+have Ar approve the reduced scopes. Recheck that both are absent.
 Verify access with `git ls-remote git@github.com:aryan-binazir/dotfiles.git HEAD`
 and repeat for `cc-config.git`. Then follow [First checkout](../README.md#first-checkout).
 
