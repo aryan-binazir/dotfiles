@@ -25,6 +25,7 @@ or `write:public_key`. Check `gh auth status` after login and report either scop
 - tmux spinner, sound, notifications, daemon or click navigation — [agent attention](docs/tmux-agent-attention.md). Keep optional desktop integrations independent of core tmux and shell behavior.
 - `gb`/`gw` cleanup — [branch cleanup](docs/git-branch-cleanup.md).
 - Herdr, app setup, `hm` or the Codex alias — [Herdr](stow/arch-linux/herdr/.config/herdr/AGENTS.md). App keys, mods and layouts — [Herdr app](stow/arch-linux/herdr-app/.config/herdr-app/AGENTS.local.md).
+- Omarchy [app placement and shortcuts](docs/omarchy.md) — Alt for workspaces and app launchers, Super+Q to close, Super+Ctrl+Q to lock.
 - Neovim lives in `~/repos/neovim-config`. Private `~/repos/omarchy-setup` owns desktop recovery including Hyprland, Ghostty and keyd.
 
 ## Verification
