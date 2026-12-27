@@ -2,8 +2,6 @@ alias acc='claude --permission-mode auto'
 alias acco='acc --model opus --effort medium'
 alias accf='acc --model fable --effort medium'
 alias accs='acc --model sonnet --effort medium'
-# Herdr only learns Codex session ids when Codex runs without its shared app-server.
-alias codex='codex --no-daemon'
 alias acd='codex --sandbox workspace-write --ask-for-approval on-request -c approvals_reviewer=auto_review -c sandbox_workspace_write.network_access=true'
 alias acda='acd --model gpt-6.2-astra -c model_reasoning_effort=medium'
 alias acds='acd --model gpt-6.2-sol -c model_reasoning_effort=medium'

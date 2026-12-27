@@ -11,8 +11,6 @@ unpinned. Avoid Shift+digit/punctuation keys. macOS is unverified.
   one. With none, run the refused `herdr plugin install <repo> --ref <HEAD> --yes`,
   then rerun `setup.sh`.
 - Never run hunk-diff's `setup-keys` action; it writes into `config.toml`.
-- Herdr learns Codex session ids only without Codex's shared app-server, hence the
-  shell rc alias `codex --no-daemon`.
 - Agent integrations: after `setup.sh`, `herdr integration status` must read
   `current` for every agent installed here; `herdr integration install <agent>`
   fixes `outdated` and `not installed` alike. Never vendor or edit the installed Pi

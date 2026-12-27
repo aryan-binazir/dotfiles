@@ -23,8 +23,6 @@ alias vim='nvim'
 alias lg='lazygit'
 alias venv='source ~/.venv/bin/activate'
 alias acc='claude --permission-mode auto'
-# Herdr only learns Codex session ids when Codex runs without its shared app-server.
-alias codex='codex --no-daemon'
 alias acd='codex --sandbox workspace-write --ask-for-approval on-request -c approvals_reviewer=auto_review -c sandbox_workspace_write.network_access=true'
 alias acu='cursor-agent --auto-review --sandbox enabled'
 alias hu='hunk diff origin/main...HEAD'
