@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HERDR = "stow/arch-linux/herdr/.config/herdr"
 APP = "stow/arch-linux/herdr-app/.config/herdr-app"
 HUNK = "jhochenbaum/herdr-hunk-diff"
-PLUGINS = (HUNK, "ChmaraX/herdr-nvim", "iurysza/herdr-tab-smart-rename")
+PLUGINS = (HUNK, "ChmaraX/herdr-nvim")
 OLD, NEW = "a" * 40, "b" * 40
 HERDR_STUB = """#!/bin/sh
 echo "$*" >>"$TEST_DIR/calls"
@@ -82,8 +82,7 @@ class SetupTests(unittest.TestCase):
 
     def test_links_registers_and_installs_heads_then_reruns_only_refresh_local_plugins(self):
         calls = self.run_setup()
-        for name in ("config.toml", "plugins/last-workspace",
-                     "plugins/config/tab-smart-rename"):
+        for name in ("config.toml", "plugins/last-workspace"):
             self.assertEqual(os.readlink(self.cfg / name), str(self.tmp / HERDR / name))
         for name in ("AGENTS.local.md", "keys.json", "settings.json", "mods/ar-prefix", "mods/ar-picker", "layouts/ar.json"):
             self.assertEqual(os.readlink(self.tmp / "home/.config/herdr-app" / name), str(self.tmp / APP / name))

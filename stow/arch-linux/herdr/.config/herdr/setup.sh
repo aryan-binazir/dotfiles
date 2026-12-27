@@ -33,12 +33,9 @@ for s in hm hunk-review; do link "$(cd "$src/../../../../scripts" && pwd -P)/$s"
 app=$(cd "$src/../../../herdr-app/.config/herdr-app" && pwd -P)
 mkdir -p "$HOME/.config/herdr-app/mods" "$HOME/.config/herdr-app/layouts"
 for f in "$app"/*.* "$app"/mods/* "$app"/layouts/*; do link "$f" "$HOME/.config/herdr-app/${f#"$app"/}"; done
-# Directory link: the plugin saves model-selection.json by atomic replacement.
-link "$src/plugins/config/tab-smart-rename" "$cfg/plugins/config/tab-smart-rename"
 
 install jhochenbaum/herdr-hunk-diff # Node 22.12+
 install ChmaraX/herdr-nvim # nvim 0.10+
-install iurysza/herdr-tab-smart-rename # Bun 1.2.23+ on the server PATH
 
 # The app, while its window is open: herdr-nvim's own install into Ar's layout, redone
 # whenever the plugin updates. The layout needs herdr-nvim's mods, so it is shown

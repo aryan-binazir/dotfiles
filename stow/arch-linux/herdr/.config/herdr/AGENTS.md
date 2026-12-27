@@ -13,9 +13,6 @@ unpinned. Avoid Shift+digit/punctuation keys. macOS is unverified.
 - Never run hunk-diff's `setup-keys` action; it writes into `config.toml`.
 - Herdr learns Codex session ids only without Codex's shared app-server, hence the
   shell rc alias `codex --no-daemon`.
-- Smart Rename: connect `openai-codex` via `pi` then `/login` per machine. Keep
-  credentials, logs and runtime state out of the checkout. Preserve manual names;
-  avoid `rename-all` and resets.
 - Agent integrations: after `setup.sh`, `herdr integration status` must read
   `current` for every agent installed here; `herdr integration install <agent>`
   fixes `outdated` and `not installed` alike. Never vendor or edit the installed Pi
@@ -53,10 +50,7 @@ Verified on Arch only.
 ## Verification
 
 Check `herdr config check`, `herdr plugin list` and `herdr plugin action list
---plugin <id>`. Smart Rename: invoke `check-ai`, `start` and `status`, then require
-exit 0 in `herdr plugin log list --plugin tab-smart-rename`, the selected model in
-`check-ai` and a running worker; dispatch success is insufficient. A Pi turn inside
-Herdr must show working, then idle/done in `herdr agent list`. Reload
+--plugin <id>`. A Pi turn inside Herdr must show working, then idle/done in `herdr agent list`. Reload
 (`herdr server reload-config`) only when asked; never stop the server. For the app:
 `herdr-app check ~/.config/herdr-app/mods/<mod>` for each linked and herdr-nvim mod,
 then `herdr-app status` shows layout `ar` and no errors.
