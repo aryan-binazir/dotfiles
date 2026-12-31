@@ -376,7 +376,7 @@ def sync_instruction_links(*, check: bool = False) -> bool:
     if not AGENTS_SOURCE.is_file():
         raise RuntimeError(f"agents source file does not exist: {AGENTS_SOURCE}")
 
-    missing = []
+    pending = []
     conflicts = []
     for app_name, app_dir, target in APP_INSTRUCTION_LINKS:
         if not app_dir.exists() and not app_dir.is_symlink():
@@ -385,20 +385,24 @@ def sync_instruction_links(*, check: bool = False) -> bool:
             conflicts.append(app_dir)
         elif target.is_symlink() and target.resolve() == AGENTS_SOURCE.resolve():
             print(f"OK {target} -> {AGENTS_SOURCE}")
-        elif target.is_symlink() or target.exists():
+        elif target.is_symlink():
+            print(f"Wrong link {target}: {target.readlink()} -> {AGENTS_SOURCE}")
+            pending.append(target)
+        elif target.exists():
             conflicts.append(target)
         else:
             print(f"Missing {target} -> {AGENTS_SOURCE}")
-            missing.append(target)
+            pending.append(target)
 
     for path in conflicts:
-        print(f"Conflict: preserving {path}", file=sys.stderr)
-    if conflicts or check:
-        return not (conflicts or missing)
-    for target in missing:
+        print(f"Conflict: {path} is not a link. Move it aside, then rerun sync_skills", file=sys.stderr)
+    if check:
+        return not (conflicts or pending)
+    for target in pending:
+        target.unlink(missing_ok=True)
         target.symlink_to(AGENTS_SOURCE)
         print(f"Linked {target}")
-    return True
+    return not conflicts
 
 
 def remove_stale_top_level_links(app_skills_dir: Path, desired_names: set[str]) -> int:
@@ -507,14 +511,13 @@ def main(argv=None) -> int:
     mode.add_argument("--instructions-only", action="store_true", help="link instructions without updating skills")
     mode.add_argument("--check", action="store_true", help="audit instruction links only, without writes or Git")
     args = parser.parse_args(argv)
-    if not sync_instruction_links(check=args.check):
-        return 1
+    linked = sync_instruction_links(check=args.check)
     if not (args.instructions_only or args.check):
         require_dir(CC_CONFIG_SKILLS_DIR, "cc-config skills directory")
         pull_skills()
         symlink_skills()
         sync_app_skill_dirs()
-    return 0
+    return 0 if linked else 1
 
 
 if __name__ == "__main__":

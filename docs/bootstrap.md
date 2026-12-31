@@ -103,9 +103,9 @@ Dotfiles keeps its own project instructions.
    directories. [Sync](../stow/scripts/sync_skills.py) targets default homes
    only and skips absent ones. For custom accounts, review paths separately.
 2. Run `sync_skills --check` to audit instruction links. Ar runs
-   `sync_skills --instructions-only` to create missing links offline, then
-   rechecks. Resolve conflicts first, including links to Omarchy's default
-   instructions. Confirm every expected app was detected.
+   `sync_skills --instructions-only` to create missing links and replace
+   wrong ones offline, including Omarchy's, then rechecks. Regular files are
+   kept and reported as conflicts. Move them aside. Confirm every expected app was detected.
    Start a fresh session in dotfiles and verify shared and project rules load.
 3. Ar runs `sync_skills` for skills. This also checks instruction links,
    updates six upstream repos and may replace or prune managed skill links.

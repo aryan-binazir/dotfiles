@@ -136,10 +136,27 @@ class SyncSkillsTest(unittest.TestCase):
         ), patch.object(self.module, "pull_skills", side_effect=AssertionError("network")):
             self.assertEqual(self.module.main(["--check"]), 1)
             self.assertFalse(target.is_symlink())
-            other.symlink_to("missing")
-            self.assertEqual(self.module.main(["--instructions-only"]), 1)
-            self.assertFalse(target.is_symlink())
-            self.assertEqual(other.readlink(), Path("missing"))
+            placeholder = self.root / "placeholder.md"
+            placeholder.write_text("omarchy")
+            for wrong in ("missing", placeholder):
+                other.unlink(missing_ok=True)
+                other.symlink_to(wrong)
+                self.assertEqual(self.module.main(["--check"]), 1)
+                self.assertEqual(other.readlink(), Path(wrong))
+                self.assertEqual(self.module.main(["--instructions-only"]), 0)
+                self.assertEqual(other.readlink(), agents)
+            self.assertEqual(placeholder.read_text(), "omarchy")
+            other.unlink()
+            other.write_text("mine")
+            target.unlink()
+            with patch.object(self.module, "pull_skills") as pull, patch.object(
+                self.module, "symlink_skills"
+            ), patch.object(self.module, "sync_app_skill_dirs") as sync:
+                self.assertEqual(self.module.main([]), 1)
+            pull.assert_called_once()
+            sync.assert_called_once()
+            self.assertEqual(target.readlink(), agents)
+            self.assertEqual(other.read_text(), "mine")
             other.unlink()
             other.symlink_to("global/AGENTS.md")
             self.assertEqual(self.module.main(["--instructions-only"]), 0)
