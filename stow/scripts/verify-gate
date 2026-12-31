@@ -122,11 +122,9 @@ def acquire(directory, total, count, args, locks):
     return held
 
 
-def child_cpus(held, total, full, limit):
-    if not hasattr(os, "sched_setaffinity"):
+def child_cpus(pool, held, total, full, limit):
+    if not pool:
         return None
-    allowed = sorted(os.sched_getaffinity(0))
-    pool = allowed[:max(1, len(allowed) * 3 // 4)]
     if full:
         return pool[:limit]
     stride = max(1, len(pool) // total)
@@ -205,11 +203,15 @@ def run(command, cpus, env):
 
 
 def main():
+    allowed = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_setaffinity") else []
+    pool = allowed[:max(1, len(allowed) * 3 // 4)]
+    slots = max(2, len(pool) // 2)
     parser = argparse.ArgumentParser(
         description="Queue verification commands across worktrees.",
         usage="%(prog)s [--focused | --full | --slots N] [--timeout SECS] [--label TEXT] -- COMMAND [ARGS...]"
               "\n       %(prog)s --status",
-        epilog="Use the same VERIFY_GATE_DIR and VERIFY_GATE_SLOTS (default 2) across callers. "
+        epilog="Use the same VERIFY_GATE_DIR and VERIFY_GATE_SLOTS across callers "
+               f"(default {slots} here: max(2, 3/4 of allowed CPUs / 2)). "
                "Nested calls reuse the outer allocation. VERIFY_GATE_NO_CPU_CAP=1 keeps only the queue. "
                "VERIFY_GATE_BYPASS=1 skips both.",
     )
@@ -235,7 +237,7 @@ def main():
     if args.command and ("VERIFY_GATE_HELD" in os.environ or os.getenv("VERIFY_GATE_BYPASS") == "1"):
         os.execvp(args.command[0], args.command)
     try:
-        total = int(os.getenv("VERIFY_GATE_SLOTS", "2"))
+        total = int(os.getenv("VERIFY_GATE_SLOTS", slots))
         count = total if args.slots == "all" else int(args.slots)
     except ValueError:
         parser.error("expected integer slots or --slots all")
@@ -269,7 +271,7 @@ def main():
         env["VERIFY_GATE_HELD"] = "full" if args.slots == "all" else str(count)
         if not cap:
             return run(args.command, None, env)
-        cpus = child_cpus(held, total, full, limit)
+        cpus = child_cpus(pool, held, total, full, limit)
         size = len(cpus) if cpus else os.cpu_count() or 1
         jobs = str(min(6 if full else 4, size))
         env.setdefault("GOMAXPROCS", jobs)

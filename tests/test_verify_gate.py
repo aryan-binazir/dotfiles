@@ -29,7 +29,7 @@ class VerifyGateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.env = {k: v for k, v in os.environ.items() if k not in CAPS and not k.startswith("VERIFY_GATE_")}
-        self.env["VERIFY_GATE_DIR"] = str(self.root / "gate")
+        self.env.update(VERIFY_GATE_DIR=str(self.root / "gate"), VERIFY_GATE_SLOTS="2")
 
     def gate(self, *args, stdin="", **env):
         return subprocess.run([GATE, *args], env={**self.env, **env}, text=True,
@@ -52,6 +52,12 @@ class VerifyGateTest(unittest.TestCase):
         self.assertLess(set(left + right), set(CPUS))
         if len(CPUS) >= 16:
             self.assertEqual(len(left), 6)
+
+    def test_default_slots_scale_with_cpu_pool(self):
+        del self.env["VERIFY_GATE_SLOTS"]
+        slots = max(2, len(CPUS) * 3 // 4 // 2)
+        self.assertEqual(self.gate("--status").stdout.count("free"), slots)
+        self.assertIn(f"default {slots} here", " ".join(self.gate("--help").stdout.split()))
 
     @unittest.skipUnless(CPUS, "needs CPU affinity")
     def test_full_uses_bounded_pool(self):
